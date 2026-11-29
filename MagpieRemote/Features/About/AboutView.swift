@@ -240,6 +240,12 @@ struct AboutView: View {
                     )
                     .aboutReveal(appeared: appeared, delay: introDelay, reduceMotion: reduceMotion)
 
+                    AboutWhatsNewCard {
+                        MagpieHaptics.light()
+                        WhatsNewStore.shared.presentManually()
+                    }
+                    .aboutReveal(appeared: appeared, delay: introDelay * 1.5, reduceMotion: reduceMotion)
+
                     AboutCapabilityCarousel(capabilities: capabilities)
                         .aboutReveal(appeared: appeared, delay: introDelay * 2, reduceMotion: reduceMotion)
 
@@ -624,6 +630,48 @@ private struct AboutLegalSection: View {
                     .stroke(MagpieTheme.borderSubtle, lineWidth: 0.8)
             }
         }
+    }
+}
+
+// MARK: - 更新亮点入口
+private struct AboutWhatsNewCard: View {
+    let onTap: () -> Void
+
+    var body: some View {
+        Button(action: onTap) {
+            HStack(spacing: 13) {
+                Image(systemName: "sparkles")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(MagpieTheme.accent)
+                    .frame(width: 30, height: 30)
+                    .background(MagpieTheme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(String(localized: "更新亮点"))
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(MagpieTheme.textPrimary)
+                    Text(String(localized: "查看当前版本的新功能与改进"))
+                        .font(.system(size: 12))
+                        .foregroundStyle(MagpieTheme.textSecondary)
+                }
+
+                Spacer(minLength: 8)
+
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(MagpieTheme.textMuted)
+                    .accessibilityHidden(true)
+            }
+            .padding(14)
+            .contentShape(Rectangle())
+            .background(MagpieTheme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(MagpieTheme.borderSubtle, lineWidth: 0.8)
+            }
+        }
+        .buttonStyle(.plain)
     }
 }
 

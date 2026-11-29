@@ -7,6 +7,7 @@ struct RootView: View {
     @Environment(\.modelContext) private var context
     @State private var devConnectAttempted = false
     @State private var devPreview: String? = ProcessInfo.processInfo.environment["MAGPIE_DEV_PREVIEW"]
+    @State private var whatsNew = WhatsNewStore.shared
 
     var body: some View {
         Group {
@@ -22,9 +23,27 @@ struct RootView: View {
         .task {
             await devConnectIfNeeded()
         }
+        .task(id: app.phase) {
+            whatsNew.scheduleAutomaticPresentationIfNeeded(
+                isReady: app.phase != .loading && devPreview == nil,
+                delay: .milliseconds(450)
+            )
+        }
+        .sheet(
+            item: $whatsNew.activePresentation,
+            onDismiss: { whatsNew.handleSheetDismissed() }
+        ) { presentation in
+            WhatsNewView(
+                release: presentation.release,
+                showsCloseButton: presentation.showsCloseButton
+            ) {
+                whatsNew.dismiss()
+            }
+            .presentationDragIndicator(.hidden)
+        }
         #if DEBUG
         .fullScreenCover(isPresented: Binding(
-            get: { app.isConnected && devPreview != nil },
+            get: { (app.isConnected || devPreview == "whats-new") && devPreview != nil },
             set: { if !$0 { devPreview = nil } }
         )) {
             DevPreviewHost(kind: devPreview ?? "")
@@ -155,6 +174,14 @@ private struct DevPreviewHost: View {
                 }
             case "about":
                 AboutView()
+            case "whats-new":
+                if let release = WhatsNewStore.shared.resolvedRelease() ?? WhatsNewCatalog.allReleases().first {
+                    WhatsNewView(release: release, showsCloseButton: true) {
+                        dismiss()
+                    }
+                } else {
+                    Color.clear
+                }
             default:
                 Color.clear
             }
