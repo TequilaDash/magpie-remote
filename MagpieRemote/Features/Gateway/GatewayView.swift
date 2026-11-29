@@ -162,7 +162,7 @@ struct GatewayView: View {
                 }
             }
             .sheet(isPresented: $showingAllModels) {
-                GatewayModelsSheet(models: viewModel.models)
+                GatewayModelsSheet(models: viewModel.models, viewModel: viewModel)
             }
         }
     }
@@ -445,7 +445,7 @@ struct GatewayView: View {
                     detail: viewModel.models.isEmpty ? nil : "\(viewModel.models.count)"
                 )
                 Spacer()
-                if viewModel.models.count > 8 {
+                if viewModel.models.count > 0 {
                     Button(String(localized: "全部")) {
                         showingAllModels = true
                     }
@@ -1597,8 +1597,20 @@ private struct GatewayCallSheet: View {
                         ProgressView(String(localized: "读取请求内容…"))
                             .padding(.vertical, 20)
                     } else if let detail {
-                        bodyCard(String(localized: "请求体"), text: detail.requestBody, truncated: detail.requestTruncated)
-                        bodyCard(String(localized: "响应体"), text: detail.responseBody, truncated: detail.responseTruncated)
+                        if detail.hidden == true {
+                            HStack(spacing: 8) {
+                                Image(systemName: "eye.slash.fill")
+                                    .foregroundStyle(MagpieTheme.amber)
+                                Text(String(localized: "服务端已开启「隐藏请求正文」，网关内存中不保留请求内容。"))
+                                    .font(.caption)
+                                    .foregroundStyle(MagpieTheme.textSecondary)
+                                Spacer(minLength: 0)
+                            }
+                            .magpieCard()
+                        } else {
+                            bodyCard(String(localized: "请求体"), text: detail.requestBody, truncated: detail.requestTruncated)
+                            bodyCard(String(localized: "响应体"), text: detail.responseBody, truncated: detail.responseTruncated)
+                        }
                     } else {
                         Text(String(localized: "这次调用的请求体已不在最近记录中。"))
                             .font(.caption)
@@ -1666,6 +1678,8 @@ private struct GatewayCallSheet: View {
 // MARK: - 全部模型
 private struct GatewayModelsSheet: View {
     let models: [GatewayModelDTO]
+    @Bindable var viewModel: GatewayViewModel
+    @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @State private var searchText = ""
 
@@ -1683,9 +1697,11 @@ private struct GatewayModelsSheet: View {
         NavigationStack {
             List {
                 ForEach(filtered) { model in
+                    let isOff = viewModel.agentsOff.off.contains(model.id)
+                    let keeper = viewModel.agentsOff.keep?[model.id]
                     HStack(spacing: 10) {
                         MagpieIconView(
-                            icon: model.provider,
+                            icon: model.icon ?? model.icons?.first ?? model.provider,
                             name: model.providerName ?? model.provider ?? model.id,
                             size: 26,
                             cornerRadius: 6
@@ -1693,16 +1709,34 @@ private struct GatewayModelsSheet: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(model.displayName)
                                 .font(.system(size: 12.5, weight: .medium, design: .monospaced))
-                                .foregroundStyle(MagpieTheme.textPrimary)
+                                .foregroundStyle(isOff ? MagpieTheme.textMuted : MagpieTheme.textPrimary)
                             Text(model.id)
                                 .font(.system(size: 10, design: .monospaced))
                                 .foregroundStyle(MagpieTheme.textMuted)
+                            if let keeper, !keeper.isEmpty {
+                                Text(String(localized: "正在被 \(keeper) 使用，无法关闭"))
+                                    .font(.caption2)
+                                    .foregroundStyle(MagpieTheme.amber)
+                            }
                         }
                         Spacer()
                         if model.group == true {
                             Text(String(localized: "路由组"))
                                 .font(.caption2)
                                 .foregroundStyle(MagpieTheme.purple)
+                        } else {
+                            Toggle("", isOn: Binding(
+                                get: { !isOff },
+                                set: { enabled in
+                                    guard let client = app.client else { return }
+                                    Task {
+                                        _ = await viewModel.setAgentsOff(client: client, ids: [model.id], off: !enabled)
+                                    }
+                                }
+                            ))
+                            .labelsHidden()
+                            .tint(MagpieTheme.green)
+                            .disabled(viewModel.isUpdatingAgentsOff || (keeper != nil && !(keeper?.isEmpty ?? true) && !isOff))
                         }
                     }
                 }
@@ -1713,6 +1747,11 @@ private struct GatewayModelsSheet: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button(String(localized: "完成")) { dismiss() }
+                }
+            }
+            .task {
+                if let client = app.client {
+                    await viewModel.loadAgentsOff(client: client)
                 }
             }
         }

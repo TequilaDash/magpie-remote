@@ -15,6 +15,9 @@ struct GroupDTO: Codable, Sendable, Identifiable, Hashable {
     var routing: String?
     var affinity: String?
     var classifier: String?
+    var classifierMore: [String]?
+    var classifyPrompt: String?
+    var template: String?
     var rules: JSONValue?
     var pick: String?
     var unlists: Bool?
@@ -61,6 +64,8 @@ struct GroupDTO: Codable, Sendable, Identifiable, Hashable {
             keys: keys,
             accounts: accounts,
             classifier: classifier,
+            classifierMore: classifierMore,
+            classifyPrompt: classifyPrompt,
             rules: rules
         )
     }
@@ -78,6 +83,8 @@ struct GroupDraft: Sendable, Equatable {
     var keys: [String]? = nil
     var accounts: [String]? = nil
     var classifier: String? = nil
+    var classifierMore: [String]? = nil
+    var classifyPrompt: String? = nil
     var rules: JSONValue? = nil
 }
 
@@ -105,8 +112,15 @@ struct GroupMemberDTO: Codable, Sendable, Identifiable, Hashable {
     var context: Int?
     var images: Bool?
     var free: Bool?
+    /// 为空字符串或 nil 时支持单模型测试；`"decide"` / `"own-api"` 等不可单独测试。
+    var modelTest: String?
+    var released: String?
 
     var isReady: Bool { ready ?? false }
+
+    var canTestIndividually: Bool {
+        group != true && (modelTest ?? "").isEmpty && !(provider ?? "").isEmpty
+    }
 
     var displayName: String {
         if group == true { return name ?? id }
@@ -121,6 +135,8 @@ struct GroupModelRefDTO: Codable, Sendable, Identifiable, Hashable {
     var provider: String?
     var providerName: String?
     var icon: String?
+    var icons: [String]?
+    var released: String?
     var context: Int?
     var efforts: [String]?
     var canFast: Bool?
@@ -154,6 +170,7 @@ struct GroupPoolDTO: Codable, Sendable, Identifiable, Hashable {
 struct GroupSkippableDTO: Codable, Sendable, Identifiable, Hashable {
     var id: String
     var name: String
+    var icon: String?
 }
 
 /// 组可绑定的账号 / Key。
@@ -214,6 +231,7 @@ struct GroupsResponseDTO: Codable, Sendable {
     var deciders: [GroupModelRefDTO]?
     var drawers: [GroupModelRefDTO]?
     var found: Bool?
+    var ofOne: Bool?
     var skip: [String]?
     var skippable: [GroupSkippableDTO]?
     var templates: [GroupTemplateDTO]?
@@ -221,8 +239,111 @@ struct GroupsResponseDTO: Codable, Sendable {
     var defaults: GroupDefaultsDTO?
     var accounts: [String: [GroupAccountDTO]]?
     var gatewayKeys: [GroupGatewayKeyDTO]?
+    var jsRoutings: [JSRoutingDTO]?
+    var published: GroupShareMineDTO?
+    var links: [String: GroupShareMineDTO]?
+    var from: [String: GroupShareFromDTO]?
     var shared: String?
     var imported: GroupImportedDTO?
+}
+
+struct GroupShareMetaDTO: Codable, Sendable, Hashable {
+    var title: String
+    var description: String?
+    var author: String?
+    var isPublic: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case title, description, author
+        case isPublic = "public"
+    }
+}
+
+struct GroupShareMineDTO: Codable, Sendable, Identifiable, Hashable {
+    var id: String
+    var url: String
+    var title: String?
+    var description: String?
+    var author: String?
+    var isPublic: Bool?
+    var version: Int?
+    var at: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id, url, title, description, author, version, at
+        case isPublic = "public"
+    }
+}
+
+struct GroupShareFromDTO: Codable, Sendable, Identifiable, Hashable {
+    var id: String
+    var version: Int
+    var title: String?
+    var at: String?
+    var seen: Int?
+}
+
+struct GroupSharePreviewDTO: Codable, Sendable, Hashable {
+    var text: String
+    var source: GroupSharePageDTO?
+    var plan: GroupImportPlanDTO
+    var into: String?
+}
+
+struct GroupSharePageDTO: Codable, Sendable, Identifiable, Hashable {
+    var id: String
+    var url: String
+    var title: String
+    var description: String?
+    var author: String?
+    var isPublic: Bool?
+    var version: Int
+    var uses: Int?
+    var likes: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case id, url, title, description, author, version, uses, likes
+        case isPublic = "public"
+    }
+}
+
+struct GroupImportPlanDTO: Codable, Sendable, Hashable {
+    var name: String
+    var note: String?
+    var routing: String?
+    var match: [String]?
+    var members: [GroupImportPlanMemberDTO]
+    var rules: Int?
+    var dropped: Int?
+    var classifier: String?
+    var replaces: String?
+    var empty: Bool?
+
+    enum CodingKeys: String, CodingKey {
+        case name, note, routing, match, members, rules, dropped, classifier, replaces, empty
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.name = (try? c.decode(String.self, forKey: .name)) ?? ""
+        self.note = try? c.decodeIfPresent(String.self, forKey: .note)
+        self.routing = try? c.decodeIfPresent(String.self, forKey: .routing)
+        self.match = try? c.decodeIfPresent([String].self, forKey: .match)
+        self.members = (try? c.decode([GroupImportPlanMemberDTO].self, forKey: .members)) ?? []
+        self.rules = try? c.decodeIfPresent(Int.self, forKey: .rules)
+        self.dropped = try? c.decodeIfPresent(Int.self, forKey: .dropped)
+        self.classifier = try? c.decodeIfPresent(String.self, forKey: .classifier)
+        self.replaces = try? c.decodeIfPresent(String.self, forKey: .replaces)
+        self.empty = try? c.decodeIfPresent(Bool.self, forKey: .empty)
+    }
+}
+
+struct GroupImportPlanMemberDTO: Codable, Sendable, Identifiable, Hashable {
+    var shared: String
+    var here: String?
+    var same: [String]?
+
+    var id: String { shared }
 }
 
 struct GroupImportedDTO: Codable, Sendable, Hashable {
@@ -252,6 +373,8 @@ struct GroupSaveRequest: Encodable, Sendable {
     var keys: [String]?
     var accounts: [String]?
     var classifier: String?
+    var classifierMore: [String]? = nil
+    var classifyPrompt: String? = nil
     var rules: JSONValue?
     var from: String?
 
@@ -267,13 +390,15 @@ struct GroupSaveRequest: Encodable, Sendable {
         try c.encodeIfPresent(keys, forKey: .keys)
         try c.encodeIfPresent(accounts, forKey: .accounts)
         try c.encodeIfPresent(classifier, forKey: .classifier)
+        try c.encodeIfPresent(classifierMore, forKey: .classifierMore)
+        try c.encodeIfPresent(classifyPrompt, forKey: .classifyPrompt)
         try c.encodeIfPresent(rules, forKey: .rules)
         try c.encodeIfPresent(from, forKey: .from)
     }
 
     enum CodingKeys: String, CodingKey {
         case id, name, members, routing, affinity, unlists, sink, keys, accounts
-        case classifier, rules, from
+        case classifier, classifierMore, classifyPrompt, rules, from
     }
 }
 

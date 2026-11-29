@@ -293,6 +293,28 @@ struct GatewayCallDetailDTO: Codable, Sendable {
     var responseBody: String?
     var requestTruncated: Bool?
     var responseTruncated: Bool?
+    /// 服务端开启「隐藏请求正文」时返回 `true`。
+    var hidden: Bool?
+}
+
+/// `GET/POST /api/agents-off`：Gateway 页面对所有 Agent 全局关闭的模型集合。
+struct AgentsOffDTO: Codable, Sendable, Hashable {
+    var off: [String]
+    /// 正在被某个 Agent 使用而无法全局关闭的模型：catalogID -> agentName。
+    var keep: [String: String]?
+
+    enum CodingKeys: String, CodingKey { case off, keep }
+
+    init(off: [String] = [], keep: [String: String]? = nil) {
+        self.off = off
+        self.keep = keep
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.off = (try? c.decode([String].self, forKey: .off)) ?? []
+        self.keep = try? c.decodeIfPresent([String: String].self, forKey: .keep)
+    }
 }
 
 /// `GET /api/account-groups` 的账户组：账号集合，供 Key 的 accounts 以 "@id" 引用。
@@ -325,6 +347,8 @@ struct GatewayModelsResponseDTO: Codable, Sendable {
 struct GatewayModelDTO: Codable, Sendable, Identifiable, Hashable {
     var id: String
     var name: String?
+    var icon: String?
+    var icons: [String]?
     var provider: String?
     var providerName: String?
     var group: Bool?

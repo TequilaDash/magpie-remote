@@ -120,7 +120,7 @@ struct GroupsView: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
-                .padding(.bottom, 96)
+                .padding(.bottom, 24)
             }
             .magpiePageBackground()
             .searchable(text: $searchText, prompt: String(localized: "搜索路由组名称或标识…"))
@@ -437,6 +437,7 @@ private struct GroupSkipSheet: View {
     @Environment(AppModel.self) private var app
     @Environment(GroupsViewModel.self) private var viewModel
     @State private var excluded: Set<String> = []
+    @State private var ofOneDraft = false
     @State private var defaultSink = false
     @State private var firstToken = 0
     @State private var patience = 0
@@ -447,6 +448,22 @@ private struct GroupSkipSheet: View {
     var body: some View {
         NavigationStack {
             List {
+                if viewModel.found {
+                    Section {
+                        Toggle(isOn: $ofOneDraft) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(String(localized: "单提供商也自动成组"))
+                                Text(String(localized: "单个提供商有同名模型或同系列模型时也生成 auto/ 组"))
+                                    .font(.caption2)
+                                    .foregroundStyle(MagpieTheme.textMuted)
+                            }
+                        }
+                        .tint(MagpieTheme.green)
+                    } header: {
+                        Text(String(localized: "自动发现范围"))
+                    }
+                }
+
                 Section {
                     ForEach(items) { item in
                         Button {
@@ -459,6 +476,7 @@ private struct GroupSkipSheet: View {
                             HStack(spacing: 10) {
                                 Image(systemName: excluded.contains(item.id) ? "xmark.circle.fill" : "checkmark.circle")
                                     .foregroundStyle(excluded.contains(item.id) ? MagpieTheme.textMuted : MagpieTheme.green)
+                                MagpieIconView(icon: item.icon ?? item.id, name: item.name, size: 22, cornerRadius: 5)
                                 Text(item.name)
                                     .foregroundStyle(MagpieTheme.textPrimary)
                                 Spacer()
@@ -534,6 +552,7 @@ private struct GroupSkipSheet: View {
                 guard !primed else { return }
                 primed = true
                 excluded = Set(current)
+                ofOneDraft = viewModel.ofOne
                 defaultSink = viewModel.defaults.sink ?? false
                 firstToken = viewModel.defaults.firstToken ?? 0
                 patience = viewModel.defaults.patience ?? 0
@@ -553,8 +572,12 @@ private struct GroupSkipSheet: View {
                 firstToken: firstToken,
                 patience: patience
             )
+            var ofOneOK = true
+            if viewModel.found && ofOneDraft != viewModel.ofOne {
+                ofOneOK = await viewModel.setOfOne(client: client, on: ofOneDraft)
+            }
             working = false
-            if skipOK && defaultsOK {
+            if skipOK && defaultsOK && ofOneOK {
                 dismiss()
             } else {
                 errorMessage = viewModel.errorMessage ?? String(localized: "保存失败")
@@ -571,6 +594,8 @@ private struct GroupImportSheet: View {
 
     @State private var text = ""
     @State private var replaceExisting = false
+    @State private var preview: GroupSharePreviewDTO?
+    @State private var useMap: [String: String] = [:]
     @State private var working = false
     @State private var errorMessage: String?
 
@@ -580,17 +605,72 @@ private struct GroupImportSheet: View {
                 Section {
                     TextEditor(text: $text)
                         .font(.system(size: 10.5, design: .monospaced))
-                        .frame(minHeight: 160)
+                        .frame(minHeight: 130)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                 } header: {
-                    Text(String(localized: "分享文本"))
+                    Text(String(localized: "分享链接或文本"))
                 } footer: {
-                    Text(String(localized: "把另一台 magpie 里「分享路由组」复制的文本粘贴到这里。"))
+                    Text(String(localized: "粘贴 usemagpie.ai 分享链接，或从另一台 magpie 复制的分享 JSON 文本。"))
                 }
 
                 Section {
                     Toggle(String(localized: "覆盖同 ID 的现有组"), isOn: $replaceExisting)
+                    Button {
+                        previewImport()
+                    } label: {
+                        HStack {
+                            Text(String(localized: "预览导入计划"))
+                            Spacer()
+                            if working { ProgressView().controlSize(.small) }
+                        }
+                    }
+                    .disabled(working || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+
+                if let preview {
+                    Section {
+                        Text(preview.plan.name)
+                            .font(.subheadline.weight(.semibold))
+                        if let note = preview.plan.note, !note.isEmpty {
+                            Text(note)
+                                .font(.caption)
+                                .foregroundStyle(MagpieTheme.textSecondary)
+                        }
+                        if preview.plan.empty == true {
+                            Text(String(localized: "本机暂无可匹配的成员模型。"))
+                                .font(.caption)
+                                .foregroundStyle(MagpieTheme.amber)
+                        }
+                        ForEach(preview.plan.members) { member in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(member.shared)
+                                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                                if let same = member.same, !same.isEmpty {
+                                    Picker(String(localized: "替换为"), selection: Binding(
+                                        get: { useMap[member.shared] ?? member.here ?? "" },
+                                        set: { useMap[member.shared] = $0 }
+                                    )) {
+                                        Text(String(localized: "不使用")).tag("")
+                                        ForEach(same, id: \.self) { opt in
+                                            Text(opt).tag(opt)
+                                        }
+                                    }
+                                    .pickerStyle(.menu)
+                                } else {
+                                    Text(
+                                        (member.here?.isEmpty == false)
+                                            ? String(localized: "匹配：\(member.here!)")
+                                            : String(localized: "未在本机找到")
+                                    )
+                                    .font(.caption2)
+                                    .foregroundStyle((member.here?.isEmpty == false) ? MagpieTheme.green : MagpieTheme.textMuted)
+                                }
+                            }
+                        }
+                    } header: {
+                        Text(String(localized: "成员映射预览"))
+                    }
                 }
 
                 if let errorMessage {
@@ -627,6 +707,30 @@ private struct GroupImportSheet: View {
         .presentationDetents([.medium, .large])
     }
 
+    private func previewImport() {
+        guard let client = app.client else { return }
+        working = true
+        errorMessage = nil
+        let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        Task {
+            let res = await viewModel.previewImport(
+                client: client,
+                text: value,
+                use: useMap.isEmpty ? nil : useMap,
+                replaceExisting: replaceExisting
+            )
+            working = false
+            if let res {
+                preview = res
+                for m in res.plan.members where useMap[m.shared] == nil {
+                    if let here = m.here { useMap[m.shared] = here }
+                }
+            } else {
+                errorMessage = viewModel.errorMessage ?? String(localized: "预览失败，请检查链接或文本。")
+            }
+        }
+    }
+
     private func importGroup() {
         guard let client = app.client else { return }
         working = true
@@ -635,7 +739,9 @@ private struct GroupImportSheet: View {
         Task {
             let ok = await viewModel.importGroup(
                 client: client,
-                text: value,
+                text: preview?.text ?? value,
+                source: preview?.source?.id,
+                use: useMap.isEmpty ? nil : useMap,
                 replaceExisting: replaceExisting
             )
             working = false
@@ -655,13 +761,86 @@ private struct GroupShareSheet: View {
     @Environment(AppModel.self) private var app
     @Environment(GroupsViewModel.self) private var viewModel
     @State private var text: String?
+    @State private var shareTitle = ""
+    @State private var shareDesc = ""
+    @State private var shareAuthor = ""
+    @State private var sharePublic = true
+    @State private var isPublishing = false
     @State private var errorMessage: String?
+
+    private var existingLink: GroupShareMineDTO? {
+        viewModel.links[group.id]
+    }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    Text(String(localized: "把下面的文本粘贴到另一台 magpie 的「导入路由组」即可完整复刻这个组（不含任何密钥）。"))
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(String(localized: "发布到 usemagpie.ai"))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(MagpieTheme.textPrimary)
+
+                        if let link = existingLink {
+                            Text(link.url)
+                                .font(.system(size: 11, design: .monospaced))
+                                .foregroundStyle(MagpieTheme.accent)
+                                .textSelection(.enabled)
+
+                            HStack(spacing: 10) {
+                                Button {
+                                    UIPasteboard.general.string = link.url
+                                    MagpieHaptics.success()
+                                } label: {
+                                    Label(String(localized: "复制分享链接"), systemImage: "link")
+                                        .font(.caption.weight(.semibold))
+                                }
+                                .buttonStyle(MagpiePrimaryButtonStyle(tint: MagpieTheme.accent))
+
+                                Button(role: .destructive) {
+                                    guard let client = app.client else { return }
+                                    isPublishing = true
+                                    Task {
+                                        _ = await viewModel.unpublishGroup(client: client, id: group.id)
+                                        isPublishing = false
+                                    }
+                                } label: {
+                                    Text(String(localized: "取消分享"))
+                                        .font(.caption.weight(.semibold))
+                                }
+                                .buttonStyle(.bordered)
+                                .disabled(isPublishing)
+                            }
+                        } else {
+                            TextField(String(localized: "标题"), text: $shareTitle)
+                                .padding(8)
+                                .background(MagpieTheme.cardSecondary, in: RoundedRectangle(cornerRadius: 8))
+                            TextField(String(localized: "简介（可选）"), text: $shareDesc)
+                                .padding(8)
+                                .background(MagpieTheme.cardSecondary, in: RoundedRectangle(cornerRadius: 8))
+                            TextField(String(localized: "作者（可选）"), text: $shareAuthor)
+                                .padding(8)
+                                .background(MagpieTheme.cardSecondary, in: RoundedRectangle(cornerRadius: 8))
+                            Toggle(String(localized: "公开到社区广场"), isOn: $sharePublic)
+                                .font(.caption)
+                                .tint(MagpieTheme.green)
+
+                            Button {
+                                publish()
+                            } label: {
+                                HStack {
+                                    if isPublishing { ProgressView().controlSize(.small) }
+                                    Text(String(localized: "生成分享链接"))
+                                }
+                                .frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(MagpiePrimaryButtonStyle(tint: MagpieTheme.green))
+                            .disabled(isPublishing || shareTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        }
+                    }
+                    .magpieCard()
+
+                    Text(String(localized: "或把下面的离线文本粘贴到另一台 magpie 的「导入路由组」（不含任何密钥）："))
                         .font(.caption)
                         .foregroundStyle(MagpieTheme.textSecondary)
 
@@ -685,7 +864,7 @@ private struct GroupShareSheet: View {
                             UIPasteboard.general.string = text
                             MagpieHaptics.success()
                         } label: {
-                            Label(String(localized: "复制到剪贴板"), systemImage: "doc.on.doc.fill")
+                            Label(String(localized: "复制分享文本"), systemImage: "doc.on.doc.fill")
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 12)
                         }
@@ -693,7 +872,7 @@ private struct GroupShareSheet: View {
                     } else {
                         ProgressView(String(localized: "生成分享文本…"))
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, 40)
+                            .padding(.vertical, 24)
                     }
                 }
                 .padding(16)
@@ -709,6 +888,7 @@ private struct GroupShareSheet: View {
                 }
             }
             .task {
+                if shareTitle.isEmpty { shareTitle = group.name }
                 guard text == nil, let client = app.client else { return }
                 if let shared = await viewModel.share(client: client, id: group.id) {
                     text = shared
@@ -716,6 +896,26 @@ private struct GroupShareSheet: View {
                     errorMessage = viewModel.errorMessage ?? String(localized: "生成分享文本失败")
                 }
             }
+        }
+    }
+
+    private func publish() {
+        guard let client = app.client else { return }
+        isPublishing = true
+        errorMessage = nil
+        let meta = GroupShareMetaDTO(
+            title: shareTitle.trimmingCharacters(in: .whitespacesAndNewlines),
+            description: shareDesc.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : shareDesc.trimmingCharacters(in: .whitespacesAndNewlines),
+            author: shareAuthor.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : shareAuthor.trimmingCharacters(in: .whitespacesAndNewlines),
+            isPublic: sharePublic
+        )
+        Task {
+            if let published = await viewModel.publishGroup(client: client, id: group.id, meta: meta) {
+                UIPasteboard.general.string = published.url
+            } else {
+                errorMessage = viewModel.errorMessage ?? String(localized: "发布失败")
+            }
+            isPublishing = false
         }
     }
 }

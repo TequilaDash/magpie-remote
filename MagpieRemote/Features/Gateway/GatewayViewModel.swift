@@ -24,9 +24,11 @@ final class GatewayViewModel {
     var accounts: [GatewayModelDTO] = []
     var accountWindows: [GatewayAccountWindowDTO] = []
     var accountGroups: [GatewayAccountGroupDTO] = []
+    var agentsOff = AgentsOffDTO()
     var callDetail: GatewayCallDetailDTO?
     var isLoading = false
     var isOperating = false
+    var isUpdatingAgentsOff = false
     var errorMessage: String?
 
     func load(client: MagpieAPIClient) async {
@@ -157,6 +159,36 @@ final class GatewayViewModel {
         await loadGateway(client: client)
         await loadModels(client: client)
         await loadAccountWindows(client: client)
+        await loadAgentsOff(client: client)
+    }
+
+    func loadAgentsOff(client: MagpieAPIClient) async {
+        if let res = try? await client.send(.get("/api/agents-off"), as: AgentsOffDTO.self) {
+            agentsOff = res
+        }
+    }
+
+    func setAgentsOff(client: MagpieAPIClient, ids: [String], off: Bool) async -> Bool {
+        guard !ids.isEmpty else { return false }
+        isUpdatingAgentsOff = true
+        errorMessage = nil
+        defer { isUpdatingAgentsOff = false }
+        do {
+            struct Body: Encodable {
+                let IDs: [String]
+                let Off: Bool
+            }
+            let updated: AgentsOffDTO = try await client.send(
+                .post("/api/agents-off", body: Body(IDs: ids, Off: off)),
+                as: AgentsOffDTO.self
+            )
+            agentsOff = updated
+            MagpieHaptics.light()
+            return true
+        } catch {
+            errorMessage = (error as? APIError)?.errorDescription ?? error.localizedDescription
+            return false
+        }
     }
 
     func loadCall(client: MagpieAPIClient, id: Int64) async -> GatewayCallDetailDTO? {

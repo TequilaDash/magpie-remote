@@ -51,6 +51,7 @@ struct MemorySection: View {
     var body: some View {
         VStack(spacing: 16) {
             digestCard
+            statsCard
             distillCard
             semanticCard
             suggestionsCard
@@ -95,35 +96,126 @@ struct MemorySection: View {
     // MARK: - 摘要开关
 
     private var digestCard: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "text.quote")
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(MagpieTheme.purple)
-                .frame(width: 34, height: 34)
-                .background(MagpieTheme.purple.opacity(0.14), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        VStack(spacing: 10) {
+            HStack(spacing: 12) {
+                Image(systemName: "text.quote")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(MagpieTheme.purple)
+                    .frame(width: 34, height: 34)
+                    .background(MagpieTheme.purple.opacity(0.14), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text(String(localized: "写进 Agent 指令"))
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(MagpieTheme.textPrimary)
-                Text(String(localized: "勾选的 Agent 会读到记忆摘要"))
-                    .font(.caption2)
-                    .foregroundStyle(MagpieTheme.textMuted)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(String(localized: "写进 Agent 指令"))
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(MagpieTheme.textPrimary)
+                    Text(String(localized: "勾选的 Agent 会读到记忆摘要"))
+                        .font(.caption2)
+                        .foregroundStyle(MagpieTheme.textMuted)
+                }
+
+                Spacer(minLength: 8)
+
+                Toggle("", isOn: Binding(
+                    get: { viewModel.digestOn },
+                    set: { on in
+                        guard let client = app.client else { return }
+                        Task { await viewModel.setDigest(client: client, on: on) }
+                    }
+                ))
+                .labelsHidden()
+                .tint(MagpieTheme.purple)
             }
 
-            Spacer(minLength: 8)
-
-            Toggle("", isOn: Binding(
-                get: { viewModel.digestOn },
-                set: { on in
-                    guard let client = app.client else { return }
-                    Task { await viewModel.setDigest(client: client, on: on) }
+            if viewModel.digestOn {
+                Divider().background(MagpieTheme.borderSubtle)
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(String(localized: "摘要省略原因"))
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(MagpieTheme.textPrimary)
+                        Text(String(localized: "仅保留结论文本，不包含 why 字段，减少指令体积"))
+                            .font(.caption2)
+                            .foregroundStyle(MagpieTheme.textMuted)
+                    }
+                    Spacer(minLength: 8)
+                    Toggle("", isOn: Binding(
+                        get: { viewModel.digestOmitWhy },
+                        set: { omit in
+                            guard let client = app.client else { return }
+                            Task { await viewModel.setDigestOmitWhy(client: client, omitWhy: omit) }
+                        }
+                    ))
+                    .labelsHidden()
+                    .tint(MagpieTheme.purple)
                 }
-            ))
-            .labelsHidden()
-            .tint(MagpieTheme.purple)
+            }
         }
         .magpieCard(padding: 14, cornerRadius: 18)
+    }
+
+    // MARK: - 记忆统计
+
+    @ViewBuilder
+    private var statsCard: some View {
+        if let stats = viewModel.stats {
+            VStack(alignment: .leading, spacing: 11) {
+                HStack {
+                    Text(String(localized: "记忆活跃度"))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(MagpieTheme.textPrimary)
+                    Spacer()
+                    Picker("", selection: Binding(
+                        get: { viewModel.statsDays },
+                        set: { days in
+                            guard let client = app.client else { return }
+                            Task { await viewModel.loadStats(client: client, days: days) }
+                        }
+                    )) {
+                        Text(String(localized: "7 天")).tag(7)
+                        Text(String(localized: "30 天")).tag(30)
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(width: 120)
+                }
+
+                HStack(spacing: 0) {
+                    statMetric(String(localized: "生效"), "\(stats.active)", color: MagpieTheme.green)
+                    statMetric(String(localized: "召回"), "\(stats.totalRecalled)", color: MagpieTheme.cyan)
+                    statMetric(String(localized: "新增"), "\(stats.totalCreated)", color: MagpieTheme.accent)
+                    statMetric(String(localized: "清理"), "\(stats.totalCleaned)", color: MagpieTheme.amber)
+                    if stats.candidates > 0 {
+                        statMetric(String(localized: "待确认"), "\(stats.candidates)", color: MagpieTheme.purple)
+                    }
+                }
+
+                if !stats.days.isEmpty {
+                    let peak = max(stats.days.map(\.activityCount).max() ?? 1, 1)
+                    HStack(alignment: .bottom, spacing: 3) {
+                        ForEach(stats.days) { day in
+                            let ratio = CGFloat(day.activityCount) / CGFloat(peak)
+                            RoundedRectangle(cornerRadius: 2, style: .continuous)
+                                .fill(day.activityCount > 0 ? MagpieTheme.accent.opacity(0.25 + 0.75 * ratio) : MagpieTheme.pill)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: max(4, 24 * ratio))
+                        }
+                    }
+                    .frame(height: 26, alignment: .bottom)
+                }
+            }
+            .magpieCard(padding: 14, cornerRadius: 18)
+        }
+    }
+
+    private func statMetric(_ title: String, _ value: String, color: Color) -> some View {
+        VStack(spacing: 2) {
+            Text(value)
+                .font(.system(size: 15, weight: .bold, design: .rounded))
+                .foregroundStyle(color)
+            Text(title)
+                .font(.system(size: 9.5))
+                .foregroundStyle(MagpieTheme.textMuted)
+        }
+        .frame(maxWidth: .infinity)
     }
 
     // MARK: - 蒸馏
@@ -621,6 +713,7 @@ struct MemorySection: View {
     private func reload() async {
         guard let client = app.client else { return }
         await viewModel.load(client: client)
+        await viewModel.loadStats(client: client)
         await viewModel.loadDistill(client: client)
         await viewModel.loadSemantic(client: client)
     }

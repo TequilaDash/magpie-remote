@@ -33,11 +33,17 @@ struct AddProviderView: View {
     @State private var testError: String?
     @State private var isFetchingModels = false
     @State private var fetchedModels: [ProviderListedModelDTO] = []
+    @State private var fetchedEmbedCount = 0
+    @State private var fetchedRerankCount = 0
+    @State private var fetchedLegacyRetrievalCount = 0
     @State private var fetchError: String?
     @State private var showingSignIn = false
     @State private var pluginSignIn: PluginSubDTO?
 
-    private var allPresets: [PresetDTO] { viewModel.presets }
+    private var allPresets: [PresetDTO] {
+        let blocked = Set(viewModel.noNew)
+        return viewModel.presets.filter { !blocked.contains($0.id) }
+    }
 
     private var partners: [PresetDTO] {
         filtered(allPresets.filter { $0.isPartner })
@@ -651,20 +657,31 @@ struct AddProviderView: View {
                         .textSelection(.enabled)
                 }
 
-                if !fetchedModels.isEmpty {
+                if !fetchedModels.isEmpty || fetchedEmbedCount > 0 || fetchedRerankCount > 0 || fetchedLegacyRetrievalCount > 0 {
                     HStack(spacing: 6) {
                         Image(systemName: "checkmark.circle.fill")
                             .font(.system(size: 11))
                             .foregroundStyle(MagpieTheme.green)
-                        Text(String(localized: "厂商返回 \(fetchedModels.count) 个模型"))
+                        Text(String(localized: "厂商返回 \(fetchedModels.count) 个对话模型"))
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(MagpieTheme.textPrimary)
                         Spacer()
                     }
-                    Text(fetchedModels.prefix(16).map(\.displayName).joined(separator: " · "))
-                        .font(.system(size: 10.5, design: .monospaced))
-                        .foregroundStyle(MagpieTheme.textSecondary)
-                        .lineLimit(4)
+                    if fetchedEmbedCount > 0 || fetchedRerankCount > 0 {
+                        Text(String(localized: "另含 \(fetchedEmbedCount) 个嵌入模型、\(fetchedRerankCount) 个重排模型"))
+                            .font(.caption2)
+                            .foregroundStyle(MagpieTheme.textMuted)
+                    } else if fetchedLegacyRetrievalCount > 0 {
+                        Text(String(localized: "另含 \(fetchedLegacyRetrievalCount) 个检索模型"))
+                            .font(.caption2)
+                            .foregroundStyle(MagpieTheme.textMuted)
+                    }
+                    if !fetchedModels.isEmpty {
+                        Text(fetchedModels.prefix(16).map(\.displayName).joined(separator: " · "))
+                            .font(.system(size: 10.5, design: .monospaced))
+                            .foregroundStyle(MagpieTheme.textSecondary)
+                            .lineLimit(4)
+                    }
                 }
             }
             .magpieCard()
@@ -1008,11 +1025,17 @@ struct AddProviderView: View {
         isFetchingModels = true
         fetchError = nil
         fetchedModels = []
+        fetchedEmbedCount = 0
+        fetchedRerankCount = 0
+        fetchedLegacyRetrievalCount = 0
         Task {
             defer { isFetchingModels = false }
             if let response = await viewModel.previewModels(client: client, request: buildSaveRequest(isNew: true)) {
                 fetchedModels = response.models ?? []
-                if fetchedModels.isEmpty {
+                fetchedEmbedCount = response.embedIds?.count ?? 0
+                fetchedRerankCount = response.rerankIds?.count ?? 0
+                fetchedLegacyRetrievalCount = response.retrieval ?? 0
+                if fetchedModels.isEmpty && response.retrievalCount == 0 {
                     fetchError = String(localized: "厂商没有返回任何模型。")
                 }
             } else {

@@ -9,6 +9,7 @@ struct PluginsResponseDTO: Codable, Sendable {
     var picker: Bool?
     var registry: PluginRegistryDTO?
     var leftovers: [PluginLeftoverDTO]?
+    var jsRoutings: [JSRoutingDTO]?
     var error: String?
 
     init(
@@ -19,6 +20,7 @@ struct PluginsResponseDTO: Codable, Sendable {
         picker: Bool? = nil,
         registry: PluginRegistryDTO? = nil,
         leftovers: [PluginLeftoverDTO]? = nil,
+        jsRoutings: [JSRoutingDTO]? = nil,
         error: String? = nil
     ) {
         self.plugins = plugins
@@ -28,6 +30,7 @@ struct PluginsResponseDTO: Codable, Sendable {
         self.picker = picker
         self.registry = registry
         self.leftovers = leftovers
+        self.jsRoutings = jsRoutings
         self.error = error
     }
 
@@ -40,11 +43,12 @@ struct PluginsResponseDTO: Codable, Sendable {
         self.picker = try? container.decodeIfPresent(Bool.self, forKey: .picker)
         self.registry = try? container.decodeIfPresent(PluginRegistryDTO.self, forKey: .registry)
         self.leftovers = try? container.decodeIfPresent([PluginLeftoverDTO].self, forKey: .leftovers)
+        self.jsRoutings = try? container.decodeIfPresent([JSRoutingDTO].self, forKey: .jsRoutings)
         self.error = try? container.decodeIfPresent(String.self, forKey: .error)
     }
 
     enum CodingKeys: String, CodingKey {
-        case plugins, bun, bunVersion, mirror, picker, registry, leftovers, error
+        case plugins, bun, bunVersion, mirror, picker, registry, leftovers, jsRoutings, error
     }
 }
 

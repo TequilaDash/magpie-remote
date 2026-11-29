@@ -17,6 +17,9 @@ struct SettingsDTO: Codable, Sendable, Hashable {
     var dayStart: Int?
     var quotaLeft: Bool?
     var chineseUnits: Bool?
+    var contrast: String?
+    var inUncached: Bool?
+    var timeZone: String?
 
     // 网络与共享
     var lan: Bool?
@@ -34,6 +37,7 @@ struct SettingsDTO: Codable, Sendable, Hashable {
     var redactModelName: String?
     var redactModelDir: String?
     var redactWordsAnyCase: Bool?
+    var hideRequestText: Bool?
 
     // 专属优化与状态
     var claudeCacheEnabled: Bool?
@@ -42,11 +46,17 @@ struct SettingsDTO: Codable, Sendable, Hashable {
     var claudeAttributionRaw: String?
     var claudeNoExtraUsage: Bool?
     var claudeRegionHold: Bool?
+    var claudeWaysOut: [String]?
     var visionAutoModel: String?
     var imageResolution: String?
     var bareModelIDs: Bool?
     var bareModelIDsOnly: Bool?
     var codexSuggestions: String?
+    var codexResetDaysLeast: Int?
+    var codexResetDaysMost: Int?
+    var codexResetWait: Int?
+    var agentCompactPcts: [String: Int]?
+    var picksJoin: [String]?
     var routerAllTools: Bool?
     var routerNoCode: Bool?
     var requestArchiveMB: Int?
@@ -55,13 +65,23 @@ struct SettingsDTO: Codable, Sendable, Hashable {
     var gateway: String?
     var dir: String?
 
-    // 官方设置页其余可确认的开关
+    // 推送告警通道（密钥不回传，仅回传已设置标志）
+    var barkKeySet: Bool?
+    var barkServer: String?
+    var barkDaily: String?
+    var telegramChat: String?
+    var telegramSet: Bool?
+    var discordSet: Bool?
+
+    // 官方设置页其余可确认的开关与状态
     var awake: Bool?
     var fullContext: Bool?
     var codexAgentsV1: Bool?
     var trayUsageEvery: Int?
     var quotaReads: String?
     var plainNames: Bool?
+    var gpuRendering: Bool?
+    var inContainer: Bool?
 
     // 可观测性（OTLP 导出，官方 otel 插件）
     var otel: OtelSettingsDTO?
@@ -154,6 +174,24 @@ struct SettingsDTO: Codable, Sendable, Hashable {
         self.dayStart = try? container.decodeIfPresent(Int.self, forKey: .dayStart)
         self.quotaLeft = try? container.decodeIfPresent(Bool.self, forKey: .quotaLeft)
         self.chineseUnits = try? container.decodeIfPresent(Bool.self, forKey: .chineseUnits)
+        self.contrast = try? container.decodeIfPresent(String.self, forKey: .contrast)
+        self.inUncached = try? container.decodeIfPresent(Bool.self, forKey: .inUncached)
+        self.timeZone = try? container.decodeIfPresent(String.self, forKey: .timeZone)
+        self.hideRequestText = try? container.decodeIfPresent(Bool.self, forKey: .hideRequestText)
+        self.claudeWaysOut = try? container.decodeIfPresent([String].self, forKey: .claudeWaysOut)
+        self.codexResetDaysLeast = try? container.decodeIfPresent(Int.self, forKey: .codexResetDaysLeast)
+        self.codexResetDaysMost = try? container.decodeIfPresent(Int.self, forKey: .codexResetDaysMost)
+        self.codexResetWait = try? container.decodeIfPresent(Int.self, forKey: .codexResetWait)
+        self.agentCompactPcts = try? container.decodeIfPresent([String: Int].self, forKey: .agentCompactPcts)
+        self.picksJoin = try? container.decodeIfPresent([String].self, forKey: .picksJoin)
+        self.barkKeySet = try? container.decodeIfPresent(Bool.self, forKey: .barkKeySet)
+        self.barkServer = try? container.decodeIfPresent(String.self, forKey: .barkServer)
+        self.barkDaily = try? container.decodeIfPresent(String.self, forKey: .barkDaily)
+        self.telegramChat = try? container.decodeIfPresent(String.self, forKey: .telegramChat)
+        self.telegramSet = try? container.decodeIfPresent(Bool.self, forKey: .telegramSet)
+        self.discordSet = try? container.decodeIfPresent(Bool.self, forKey: .discordSet)
+        self.gpuRendering = try? container.decodeIfPresent(Bool.self, forKey: .gpuRendering)
+        self.inContainer = try? container.decodeIfPresent(Bool.self, forKey: .inContainer)
 
         // tray: 支持 String 或 Bool
         if let str = try? container.decodeIfPresent(String.self, forKey: .tray) {
@@ -199,20 +237,22 @@ struct SettingsDTO: Codable, Sendable, Hashable {
 
     enum CodingKeys: String, CodingKey {
         case name, nameEnv, theme, lang, currency, tray, sessionTerminal, updateEvery, updateChannel, textSize
-        case dayStart, quotaLeft, chineseUnits
+        case dayStart, quotaLeft, chineseUnits, contrast, inUncached, timeZone
         case lan, lanKeyId, gatewayConversations, proxyNow, proxySource, proxies
         case redact, redactPersonal, redactModel
-        case redactShape, redactModelName, redactModelDir, redactWordsAnyCase
+        case redactShape, redactModelName, redactModelDir, redactWordsAnyCase, hideRequestText
         case claudeCacheEnabled = "claudeCache"
         case claudeAttributionOff = "claudeAttribution"
         case claudeAttributionRaw
-        case claudeNoExtraUsage, claudeRegionHold
+        case claudeNoExtraUsage, claudeRegionHold, claudeWaysOut
         case visionAutoModel = "visionAuto"
         case imageResolution, bareModelIDs, bareModelIDsOnly, codexSuggestions
+        case codexResetDaysLeast, codexResetDaysMost, codexResetWait, agentCompactPcts, picksJoin
         case routerAllTools, routerNoCode, requestArchiveMB, trayAnthropicMark
         case version, gateway, dir
+        case barkKeySet, barkServer, barkDaily, telegramChat, telegramSet, discordSet
         case awake = "\u{6B}\u{65}\u{65}\u{70}\u{41}\u{77}\u{61}\u{6B}\u{65}"
-        case fullContext, codexAgentsV1, trayUsageEvery, quotaReads, plainNames
+        case fullContext, codexAgentsV1, trayUsageEvery, quotaReads, plainNames, gpuRendering, inContainer
         case otel
     }
 }

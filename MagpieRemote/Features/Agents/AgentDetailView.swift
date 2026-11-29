@@ -40,6 +40,14 @@ struct AgentDetailView: View {
                                     .font(.caption2)
                                     .foregroundStyle(MagpieTheme.textMuted)
                                     .fixedSize(horizontal: false, vertical: true)
+                                if let mc = agent.models,
+                                   let menu = mc.menu, menu > 0,
+                                   let shown = mc.shown, shown > menu {
+                                    Text(String(localized: "当前显示 \(shown) 个模型，但该应用菜单最多仅显示前 \(menu) 个"))
+                                        .font(.caption2.weight(.medium))
+                                        .foregroundStyle(MagpieTheme.amber)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
                             }
 
                             Spacer(minLength: 6)

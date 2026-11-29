@@ -64,6 +64,10 @@ struct SessionsResponseDTO: Codable, Sendable {
 struct TranscriptDTO: Codable, Sendable {
     var parts: [TranscriptPartDTO]
     var cut: Bool?
+    var from: Int?
+    var captured: Int?
+    var turns: Int?
+    var turnsBefore: Int?
     var source: String?
 }
 

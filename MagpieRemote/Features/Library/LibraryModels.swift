@@ -83,8 +83,12 @@ struct LibraryServerDTO: Codable, Sendable, Identifiable, Hashable {
     var icon: String?
     var problems: [String: String]?
     var bundle: String?
+    /// `""` = 走 MCP Router；`"direct"` = 各 Agent 直连条目。
+    var hub: String?
 
     var id: String { name }
+
+    var isDirect: Bool { hub == "direct" }
 
     var isRemote: Bool { transport == "http" || transport == "sse" }
 
@@ -525,6 +529,11 @@ final class LibraryViewModel {
         await perform(client: client, path: "/api/library/servers/agents", body: ["Name": name, "Agents": agents])
     }
 
+    /// 单条 MCP 服务器走 MCP Router 或保持 Agent 直连（`POST /api/library/servers/router`）。
+    func setServerRouter(client: MagpieAPIClient, name: String, on: Bool) async {
+        await perform(client: client, path: "/api/library/servers/router", body: ["Name": name, "On": on])
+    }
+
     func setSkillHere(client: MagpieAPIClient, name: String, on: Bool) async {
         await perform(client: client, path: "/api/library/skills/here", body: ["Name": name, "On": on])
     }
@@ -612,4 +621,80 @@ final class LibraryViewModel {
     var activeAgents: [LibraryAgentDTO] {
         (library?.agents ?? []).filter { $0.gone != true && $0.unseen != true }
     }
+}
+
+// MARK: - Magpie Artifacts（Work › Artifacts）
+struct ArtifactsResponseDTO: Codable, Sendable {
+    var artifacts: [ArtifactDTO]
+    var agents: [String]?
+
+    enum CodingKeys: String, CodingKey { case artifacts, agents }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.artifacts = (try? c.decode([ArtifactDTO].self, forKey: .artifacts)) ?? []
+        self.agents = try? c.decodeIfPresent([String].self, forKey: .agents)
+    }
+}
+
+struct ArtifactDTO: Codable, Sendable, Identifiable, Hashable {
+    var id: String
+    var title: String
+    var description: String?
+    var created: String?
+    var updated: String?
+    var url: String
+    var versions: [ArtifactVersionDTO]
+    var shared: String?
+    var sharedVersion: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case id, title, description, created, updated, url, versions, shared, sharedVersion
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = (try? c.decode(String.self, forKey: .id)) ?? ""
+        self.title = (try? c.decode(String.self, forKey: .title)) ?? ""
+        self.description = try? c.decodeIfPresent(String.self, forKey: .description)
+        self.created = try? c.decodeIfPresent(String.self, forKey: .created)
+        self.updated = try? c.decodeIfPresent(String.self, forKey: .updated)
+        self.url = (try? c.decode(String.self, forKey: .url)) ?? ""
+        self.versions = (try? c.decode([ArtifactVersionDTO].self, forKey: .versions)) ?? []
+        self.shared = try? c.decodeIfPresent(String.self, forKey: .shared)
+        self.sharedVersion = try? c.decodeIfPresent(Int.self, forKey: .sharedVersion)
+    }
+
+    /// 服务端返回的本地地址（例如 `http://127.0.0.1:PORT/a/<id>/`）需替换为当前连接的远端 Magpie 主机与端口。
+    static func remoteURL(from rawURL: String, serverBaseURL: URL) -> URL? {
+        guard var components = URLComponents(string: rawURL) else { return nil }
+        components.scheme = serverBaseURL.scheme
+        components.host = serverBaseURL.host
+        components.port = serverBaseURL.port
+        return components.url
+    }
+}
+
+struct ArtifactVersionDTO: Codable, Sendable, Identifiable, Hashable {
+    var n: Int
+    var at: String?
+    var label: String?
+    var agent: String?
+    var agentName: String?
+    var files: Int?
+    var size: Int64?
+    var url: String
+
+    var id: Int { n }
+
+    var displayAgent: String? {
+        if let agentName, !agentName.isEmpty { return agentName }
+        if let agent, !agent.isEmpty { return agent }
+        return nil
+    }
+}
+
+struct ArtifactShareResultDTO: Codable, Sendable {
+    var url: String
+    var version: Int?
 }

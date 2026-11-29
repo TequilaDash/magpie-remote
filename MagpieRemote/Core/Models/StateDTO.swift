@@ -14,6 +14,8 @@ struct StateDTO: Codable, Sendable {
     var options: [ModelOption]?
     /// 每个字段引用的选项索引列表（1 起索引指向本数组）。
     var optionLists: [[Int]]?
+    /// JS 网关插件注册的自定义路由策略。
+    var jsRoutings: [JSRoutingDTO]?
 
     init(
         agents: [AgentDTO] = [],
@@ -25,7 +27,8 @@ struct StateDTO: Codable, Sendable {
         served: Int? = nil,
         notice: String? = nil,
         options: [ModelOption]? = nil,
-        optionLists: [[Int]]? = nil
+        optionLists: [[Int]]? = nil,
+        jsRoutings: [JSRoutingDTO]? = nil
     ) {
         self.agents = agents
         self.clients = clients
@@ -37,6 +40,7 @@ struct StateDTO: Codable, Sendable {
         self.notice = notice
         self.options = options
         self.optionLists = optionLists
+        self.jsRoutings = jsRoutings
     }
 
     init(from decoder: Decoder) throws {
@@ -51,6 +55,7 @@ struct StateDTO: Codable, Sendable {
         self.notice = try? container.decodeIfPresent(String.self, forKey: .notice)
         self.options = try? container.decodeIfPresent([ModelOption].self, forKey: .options)
         self.optionLists = try? container.decodeIfPresent([[Int]].self, forKey: .optionLists)
+        self.jsRoutings = try? container.decodeIfPresent([JSRoutingDTO].self, forKey: .jsRoutings)
     }
 
     /// 展开某字段的可选模型：`list` 指向共享池，否则用字段自带 options。
@@ -63,5 +68,17 @@ struct StateDTO: Codable, Sendable {
             }
         }
         return field.options ?? []
+    }
+}
+
+/// JS 网关插件注册的自定义路由策略（`middleware.Routing`）。
+struct JSRoutingDTO: Codable, Sendable, Identifiable, Hashable {
+    var id: String
+    var name: String?
+    var plugin: String?
+
+    var displayName: String {
+        if let name, !name.isEmpty { return name }
+        return id
     }
 }

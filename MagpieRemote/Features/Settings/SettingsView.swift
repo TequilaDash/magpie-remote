@@ -9,6 +9,8 @@ struct SettingsView: View {
     @State private var showingDisconnect = false
     @State private var showingRestartConfirm = false
     @State private var showingProxies = false
+    @State private var showingAlertChannels = false
+    @State private var showingAgentTuning = false
     @State private var showingBackupSheet = false
     @State private var backupPath: String?
     @State private var backupError: String?
@@ -18,6 +20,8 @@ struct SettingsView: View {
     @State private var davsyncResult: String?
     @State private var instanceNameDraft = ""
     @State private var instanceNamePrimed = false
+    @State private var timeZoneDraft = ""
+    @State private var timeZonePrimed = false
     @State private var codexSuggestionsDraft = ""
     @State private var codexSuggestionsPrimed = false
     @State private var otelEndpointDraft = ""
@@ -111,6 +115,12 @@ struct SettingsView: View {
             }
             .sheet(isPresented: $showingProxies) {
                 ProxiesSheet(viewModel: viewModel)
+            }
+            .sheet(isPresented: $showingAlertChannels) {
+                SettingsAlertChannelsSheet(viewModel: viewModel)
+            }
+            .sheet(isPresented: $showingAgentTuning) {
+                SettingsAgentTuningSheet(viewModel: viewModel)
             }
             .sheet(isPresented: $showingBackupSheet) {
                 BackupExportSheet(
@@ -299,6 +309,42 @@ struct SettingsView: View {
                 selection: intBinding(key: "textSize", fallback: 100),
                 options: [(90, String(localized: "紧凑")), (100, String(localized: "标准")), (110, String(localized: "较大")), (120, String(localized: "特大"))]
             )
+            rowDivider
+            pickerRow(
+                String(localized: "对比度"),
+                subtitle: String(localized: "Web UI 的界面对比度"),
+                icon: "circle.righthalf.filled",
+                tint: MagpieTheme.purple,
+                selection: stringBinding(key: "contrast", fallback: ""),
+                options: [
+                    ("", String(localized: "跟随系统")),
+                    ("normal", String(localized: "标准")),
+                    ("more", String(localized: "更高对比度"))
+                ]
+            )
+            rowDivider
+            otelFieldRow(
+                String(localized: "时区 (Time Zone)"),
+                subtitle: String(localized: "例如 Asia/Shanghai；留空跟随服务器系统时区"),
+                icon: "clock.badge.checkmark",
+                tint: MagpieTheme.cyan,
+                placeholder: TimeZone.current.identifier,
+                text: $timeZoneDraft,
+                isSecret: false
+            ) {
+                update("timeZone", timeZoneDraft.trimmingCharacters(in: .whitespacesAndNewlines))
+            }
+            .onAppear {
+                guard !timeZonePrimed, let current = settings else { return }
+                timeZonePrimed = true
+                timeZoneDraft = current.timeZone ?? ""
+            }
+            .onChange(of: settings?.timeZone) { _, newValue in
+                if !timeZonePrimed, settings != nil {
+                    timeZonePrimed = true
+                    timeZoneDraft = newValue ?? ""
+                }
+            }
         }
     }
 
@@ -364,6 +410,14 @@ struct SettingsView: View {
                 icon: "character.book.closed.fill",
                 tint: MagpieTheme.purple,
                 isOn: boolBinding(key: "chineseUnits", fallback: false)
+            )
+            rowDivider
+            toggleRow(
+                String(localized: "In 列不含缓存"),
+                subtitle: String(localized: "Requests 列表的 In 列仅统计未命中缓存的输入 Token"),
+                icon: "tray.and.arrow.down",
+                tint: MagpieTheme.accent,
+                isOn: boolBinding(key: "inUncached", fallback: false)
             )
         }
     }
@@ -435,6 +489,33 @@ struct SettingsView: View {
                             .padding(.horizontal, 7)
                             .padding(.vertical, 2)
                             .background(MagpieTheme.pill, in: Capsule())
+                    }
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(MagpieTheme.textMuted.opacity(0.7))
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            rowDivider
+            Button {
+                showingAlertChannels = true
+            } label: {
+                HStack(spacing: 12) {
+                    settingsGlyph("bell.badge.fill", tint: MagpieTheme.amber)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(String(localized: "推送告警通道 (Telegram / Discord)"))
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(MagpieTheme.textPrimary)
+                        Text(String(localized: "配置配额或异常通知的 Telegram Bot 与 Discord Webhook"))
+                            .font(.caption2)
+                            .foregroundStyle(MagpieTheme.textMuted)
+                    }
+                    Spacer(minLength: 8)
+                    if settings?.telegramSet == true || settings?.discordSet == true {
+                        MagpieStatusChip(text: String(localized: "已配置"), color: MagpieTheme.green)
                     }
                     Image(systemName: "chevron.right")
                         .font(.system(size: 11, weight: .semibold))
@@ -609,6 +690,30 @@ struct SettingsView: View {
                     )
                 )
             }
+            rowDivider
+            Button {
+                showingAgentTuning = true
+            } label: {
+                HStack(spacing: 12) {
+                    settingsGlyph("tuningfork", tint: MagpieTheme.purple)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(String(localized: "Agent 与订阅调优…"))
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(MagpieTheme.textPrimary)
+                        Text(String(localized: "Claude 出口白名单、Codex 额度重置规则、各 Agent 压缩阈值"))
+                            .font(.caption2)
+                            .foregroundStyle(MagpieTheme.textMuted)
+                    }
+                    Spacer(minLength: 8)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(MagpieTheme.textMuted.opacity(0.7))
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
         }
     }
 
@@ -653,6 +758,14 @@ struct SettingsView: View {
                 icon: "textformat",
                 tint: MagpieTheme.cyan,
                 isOn: boolBinding(key: "redactWordsAnyCase", fallback: false)
+            )
+            rowDivider
+            toggleRow(
+                String(localized: "隐藏请求正文"),
+                subtitle: String(localized: "关闭请求内容展示，网关内存中不保留请求正文文本"),
+                icon: "eye.slash.fill",
+                tint: MagpieTheme.amber,
+                isOn: boolBinding(key: "hideRequestText", fallback: false)
             )
             if let modelDir = settings?.redactModelDir, !modelDir.isEmpty {
                 rowDivider
@@ -912,6 +1025,31 @@ struct SettingsView: View {
                 icon: "iphone",
                 tint: MagpieTheme.accent
             )
+            rowDivider
+            Button {
+                MagpieHaptics.light()
+                WhatsNewStore.shared.presentManually()
+            } label: {
+                HStack(spacing: 12) {
+                    settingsGlyph("sparkles", tint: MagpieTheme.accent)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(String(localized: "更新亮点"))
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(MagpieTheme.textPrimary)
+                        Text(String(localized: "查看当前版本的新功能与改进"))
+                            .font(.caption2)
+                            .foregroundStyle(MagpieTheme.textMuted)
+                    }
+                    Spacer(minLength: 8)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(MagpieTheme.textMuted.opacity(0.7))
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
             rowDivider
             infoRow(
                 String(localized: "服务端"),
@@ -1356,6 +1494,8 @@ private extension SettingsDTO {
         case "theme": return theme
         case "lang": return lang
         case "currency": return currency
+        case "contrast": return contrast
+        case "timeZone": return timeZone
         case "tray": return tray
         case "sessionTerminal": return sessionTerminal
         case "imageResolution": return imageResolution
@@ -1384,6 +1524,8 @@ private extension SettingsDTO {
         case "redactWordsAnyCase": return redactWordsAnyCase
         case "quotaLeft": return quotaLeft
         case "chineseUnits": return chineseUnits
+        case "inUncached": return inUncached
+        case "hideRequestText": return hideRequestText
         case "claudeCache": return claudeCacheEnabled
         case "claudeAttribution": return claudeAttributionOff.map { !$0 }
         case "claudeNoExtraUsage": return claudeNoExtraUsage
@@ -1603,5 +1745,258 @@ private struct BackupExportSheet: View {
                 errorMessage = String(localized: "导出失败，请稍后重试。")
             }
         }
+    }
+}
+
+// MARK: - 推送告警通道面板（Telegram / Discord）
+private struct SettingsAlertChannelsSheet: View {
+    @Bindable var viewModel: SettingsViewModel
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var telegramToken = ""
+    @State private var telegramChat = ""
+    @State private var discordWebhook = ""
+    @State private var clearTelegramToken = false
+    @State private var clearDiscordWebhook = false
+    @State private var primed = false
+    @State private var statusMessage: String?
+
+    private var current: SettingsDTO? { viewModel.settings ?? app.state?.settings }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    if current?.telegramSet == true && !clearTelegramToken {
+                        HStack {
+                            Text(String(localized: "Bot Token 已配置"))
+                                .font(.caption)
+                                .foregroundStyle(MagpieTheme.green)
+                            Spacer()
+                            Button(String(localized: "清除"), role: .destructive) {
+                                clearTelegramToken = true
+                                telegramToken = ""
+                            }
+                            .font(.caption)
+                        }
+                    }
+                    SecureField(
+                        current?.telegramSet == true && !clearTelegramToken
+                            ? String(localized: "新 Bot Token（留空保持不变）")
+                            : String(localized: "Telegram Bot Token"),
+                        text: $telegramToken
+                    )
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .onChange(of: telegramToken) { _, newValue in
+                        if !newValue.isEmpty { clearTelegramToken = false }
+                    }
+
+                    TextField(String(localized: "Telegram Chat ID"), text: $telegramChat)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+
+                    Button(String(localized: "发送测试消息到 Telegram")) {
+                        sendTest("telegram")
+                    }
+                    .disabled(viewModel.isSaving || !(current?.telegramSet == true))
+                } header: {
+                    Text("Telegram")
+                }
+
+                Section {
+                    if current?.discordSet == true && !clearDiscordWebhook {
+                        HStack {
+                            Text(String(localized: "Webhook 已配置"))
+                                .font(.caption)
+                                .foregroundStyle(MagpieTheme.green)
+                            Spacer()
+                            Button(String(localized: "清除"), role: .destructive) {
+                                clearDiscordWebhook = true
+                                discordWebhook = ""
+                            }
+                            .font(.caption)
+                        }
+                    }
+                    SecureField(
+                        current?.discordSet == true && !clearDiscordWebhook
+                            ? String(localized: "新 Webhook URL（留空保持不变）")
+                            : String(localized: "Discord Webhook URL"),
+                        text: $discordWebhook
+                    )
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .onChange(of: discordWebhook) { _, newValue in
+                        if !newValue.isEmpty { clearDiscordWebhook = false }
+                    }
+
+                    Button(String(localized: "发送测试消息到 Discord")) {
+                        sendTest("discord")
+                    }
+                    .disabled(viewModel.isSaving || !(current?.discordSet == true))
+                } header: {
+                    Text("Discord")
+                }
+
+                if let statusMessage {
+                    Section {
+                        Text(statusMessage)
+                            .font(.caption)
+                            .foregroundStyle(MagpieTheme.green)
+                    }
+                }
+            }
+            .navigationTitle(String(localized: "推送告警通道"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(String(localized: "关闭")) { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(String(localized: "保存")) {
+                        save()
+                    }
+                    .disabled(viewModel.isSaving)
+                }
+            }
+            .onAppear {
+                guard !primed else { return }
+                primed = true
+                telegramChat = current?.telegramChat ?? ""
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private func save() {
+        guard let client = app.client else { return }
+        let tgTok: String? = clearTelegramToken ? "" : (telegramToken.isEmpty ? nil : telegramToken.trimmingCharacters(in: .whitespacesAndNewlines))
+        let dcHook: String? = clearDiscordWebhook ? "" : (discordWebhook.isEmpty ? nil : discordWebhook.trimmingCharacters(in: .whitespacesAndNewlines))
+        let chat = telegramChat.trimmingCharacters(in: .whitespacesAndNewlines)
+        Task {
+            if await viewModel.saveAlertChannels(
+                client: client,
+                telegramToken: tgTok,
+                telegramChat: chat,
+                discordWebhook: dcHook
+            ) {
+                telegramToken = ""
+                discordWebhook = ""
+                clearTelegramToken = false
+                clearDiscordWebhook = false
+                statusMessage = String(localized: "已保存告警通道配置")
+            }
+        }
+    }
+
+    private func sendTest(_ target: String) {
+        guard let client = app.client else { return }
+        Task {
+            if await viewModel.testAlertChannel(client: client, to: target) {
+                statusMessage = String(localized: "已向 \(target) 发送测试通知")
+            }
+        }
+    }
+}
+
+// MARK: - Agent 与订阅高级调优面板
+private struct SettingsAgentTuningSheet: View {
+    @Bindable var viewModel: SettingsViewModel
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var waysOutText = ""
+    @State private var resetDaysLeast = 0
+    @State private var resetDaysMost = 0
+    @State private var resetWaitHours = 0
+    @State private var compactPcts: [String: Int] = [:]
+    @State private var primed = false
+
+    private let compactAgents = ["codex", "claude", "grok", "qwen"]
+    private var current: SettingsDTO? { viewModel.settings ?? app.state?.settings }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("US, 198.51.100.0/24", text: $waysOutText)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    Button(String(localized: "保存出口白名单")) {
+                        guard let client = app.client else { return }
+                        let items = waysOutText
+                            .split(whereSeparator: { $0 == "," || $0 == "\n" })
+                            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                            .filter { !$0.isEmpty }
+                        Task { await viewModel.update(client: client, key: "claudeWaysOut", value: items) }
+                    }
+                    .disabled(viewModel.isSaving)
+                } header: {
+                    Text(String(localized: "Claude 允许的出口（国家码 / IP / CIDR）"))
+                } footer: {
+                    Text(String(localized: "逗号或换行分隔，例如 US。用于判断自定义代理/IP 是否视为合规出口。"))
+                }
+
+                Section {
+                    Stepper(value: $resetDaysLeast, in: 0...365) {
+                        Text(String(localized: "最少剩余天数：\(resetDaysLeast)（0 不限）"))
+                    }
+                    Stepper(value: $resetDaysMost, in: 0...365) {
+                        Text(String(localized: "最多剩余天数：\(resetDaysMost)（0 不限）"))
+                    }
+                    Stepper(value: $resetWaitHours, in: 0...168) {
+                        Text(String(localized: "周额度刷新前等待（小时）：\(resetWaitHours)"))
+                    }
+                    Button(String(localized: "保存 Codex 重置规则")) {
+                        guard let client = app.client else { return }
+                        Task {
+                            await viewModel.setCodexResetDays(client: client, least: resetDaysLeast, most: resetDaysMost)
+                            await viewModel.setCodexResetWait(client: client, hours: resetWaitHours)
+                        }
+                    }
+                    .disabled(viewModel.isSaving)
+                } header: {
+                    Text(String(localized: "Codex 自动重置边界"))
+                }
+
+                Section {
+                    ForEach(compactAgents, id: \.self) { agent in
+                        let pct = compactPcts[agent] ?? 0
+                        Stepper(value: Binding(
+                            get: { compactPcts[agent] ?? 0 },
+                            set: { newVal in
+                                compactPcts[agent] = newVal
+                                guard let client = app.client else { return }
+                                Task { await viewModel.setAgentCompactPct(client: client, agent: agent, pct: newVal) }
+                            }
+                        ), in: 0...100, step: 5) {
+                            Text("\(agent): \(pct == 0 ? String(localized: "默认") : "\(pct)%")")
+                        }
+                    }
+                } header: {
+                    Text(String(localized: "各 Agent 压缩触发比例"))
+                } footer: {
+                    Text(String(localized: "设为 0 表示跟随 Agent 默认阈值，调整后立即写入服务端。"))
+                }
+            }
+            .navigationTitle(String(localized: "Agent 与订阅调优"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(String(localized: "完成")) { dismiss() }
+                }
+            }
+            .onAppear {
+                guard !primed, let current else { return }
+                primed = true
+                waysOutText = (current.claudeWaysOut ?? []).joined(separator: ", ")
+                resetDaysLeast = current.codexResetDaysLeast ?? 0
+                resetDaysMost = current.codexResetDaysMost ?? 0
+                resetWaitHours = current.codexResetWait ?? 0
+                compactPcts = current.agentCompactPcts ?? [:]
+            }
+        }
+        .presentationDetents([.medium, .large])
     }
 }

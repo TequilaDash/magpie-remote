@@ -8,11 +8,71 @@ struct MemoryResponseDTO: Codable, Sendable {
     var memories: [MemoryDTO]?
     var projects: [String: MemoryProjectDTO]?
     var digest: Bool?
+    /// 摘要是否省略每条记忆的原因 (`why`)。
+    var digestOmitWhy: Bool?
     /// 读取记忆摘要的 Agent id 列表。
     var agents: [String]?
     var suggestions: [MemorySuggestionDTO]?
     /// 服务端可能附带的问题说明（如存储不可用）。
     var problem: String?
+}
+
+/// `GET /api/memory/stats?days=7|30`：记忆生成、更新、召回与清理趋势。
+struct MemoryStatsDTO: Codable, Sendable, Hashable {
+    var days: [MemoryStatDayDTO]
+    var since: String?
+    var active: Int
+    var candidates: Int
+    var used: Int
+
+    enum CodingKeys: String, CodingKey {
+        case days, since, active, candidates, used
+    }
+
+    init(
+        days: [MemoryStatDayDTO] = [],
+        since: String? = nil,
+        active: Int = 0,
+        candidates: Int = 0,
+        used: Int = 0
+    ) {
+        self.days = days
+        self.since = since
+        self.active = active
+        self.candidates = candidates
+        self.used = used
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.days = (try? c.decode([MemoryStatDayDTO].self, forKey: .days)) ?? []
+        self.since = try? c.decodeIfPresent(String.self, forKey: .since)
+        self.active = (try? c.decode(Int.self, forKey: .active)) ?? 0
+        self.candidates = (try? c.decode(Int.self, forKey: .candidates)) ?? 0
+        self.used = (try? c.decode(Int.self, forKey: .used)) ?? 0
+    }
+
+    var totalCreated: Int { days.reduce(0) { $0 + $1.totalCreated } }
+    var totalUpdated: Int { days.reduce(0) { $0 + ($1.updated ?? 0) } }
+    var totalRecalled: Int { days.reduce(0) { $0 + ($1.recalled ?? 0) } }
+    var totalCleaned: Int { days.reduce(0) { $0 + $1.totalCleaned } }
+}
+
+struct MemoryStatDayDTO: Codable, Sendable, Identifiable, Hashable {
+    var day: String
+    var created: [String: Int]?
+    var updated: Int?
+    var cleaned: [String: Int]?
+    var searches: Int?
+    var found: Int?
+    var recalled: Int?
+    var recorded: Bool?
+    var backfilled: Bool?
+
+    var id: String { day }
+    var totalCreated: Int { (created ?? [:]).values.reduce(0, +) }
+    var totalCleaned: Int { (cleaned ?? [:]).values.reduce(0, +) }
+    var activityCount: Int { totalCreated + (updated ?? 0) + (recalled ?? 0) + totalCleaned }
 }
 
 struct MemoryProjectDTO: Codable, Sendable, Hashable {

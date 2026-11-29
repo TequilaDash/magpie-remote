@@ -91,7 +91,7 @@ struct SessionsView: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
-                .padding(.bottom, 96)
+                .padding(.bottom, 24)
             }
             .magpiePageBackground()
             .searchable(text: $searchText, prompt: String(localized: "搜索会话标题、对话内容或 Agent…"))
@@ -373,6 +373,9 @@ private struct SessionDetailView: View {
                         Text(String(localized: "完整对话流 (Transcript)"))
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(MagpieTheme.textMuted)
+                        if let turns = transcript?.turns, turns > 0 {
+                            MagpieStatusChip(text: String(localized: "共 \(turns) 轮"), color: MagpieTheme.cyan)
+                        }
                         Spacer()
                         if isLoadingTranscript {
                             ProgressView().controlSize(.small)
@@ -384,6 +387,28 @@ private struct SessionDetailView: View {
                             ForEach(transcript.parts) { part in
                                 messageBubble(part)
                             }
+                        }
+
+                        if transcript.cut == true {
+                            Button {
+                                loadMoreTranscript()
+                            } label: {
+                                HStack(spacing: 6) {
+                                    if viewModel.isLoadingMoreTranscript {
+                                        ProgressView().controlSize(.small)
+                                    } else {
+                                        Image(systemName: "arrow.down.circle")
+                                    }
+                                    Text(String(localized: "加载剩余对话"))
+                                }
+                                .font(.subheadline.weight(.medium))
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 12)
+                                .foregroundStyle(MagpieTheme.accent)
+                            }
+                            .buttonStyle(.plain)
+                            .magpieCard(padding: 0)
+                            .disabled(viewModel.isLoadingMoreTranscript)
                         }
                     } else if !isLoadingTranscript {
                         fallbackOverview
@@ -400,15 +425,27 @@ private struct SessionDetailView: View {
             ToolbarItem(placement: .primaryAction) {
                 Menu {
                     Button {
-                        copyMarkdown()
+                        copyMarkdown(onlySaid: false)
                     } label: {
                         Label(String(localized: "复制 Markdown"), systemImage: "doc.on.doc")
                     }
 
                     Button {
-                        exportToServer()
+                        copyMarkdown(onlySaid: true)
+                    } label: {
+                        Label(String(localized: "复制纯对话 Markdown"), systemImage: "text.quote")
+                    }
+
+                    Button {
+                        exportToServer(onlySaid: false)
                     } label: {
                         Label(String(localized: "导出到服务器 Downloads"), systemImage: "externaldrive.badge.arrow.down")
+                    }
+
+                    Button {
+                        exportToServer(onlySaid: true)
+                    } label: {
+                        Label(String(localized: "导出纯对话到 Downloads"), systemImage: "doc.text")
                     }
 
                     if let carry = session.carry, !carry.isEmpty {
@@ -478,8 +515,8 @@ private struct SessionDetailView: View {
         }
     }
 
-    /// 官方 `/api/sessions/markdown`：把整段会话导出为 Markdown 文本。
-    private func copyMarkdown() {
+    /// 官方 `/api/sessions/markdown`：把整段或纯对话内容导出为 Markdown 文本。
+    private func copyMarkdown(onlySaid: Bool = false) {
         guard let client = app.client else { return }
         isExporting = true
         Task {
@@ -487,7 +524,8 @@ private struct SessionDetailView: View {
             if let text = await viewModel.fetchMarkdown(
                 client: client,
                 agent: session.agent,
-                id: session.id
+                id: session.id,
+                onlySaid: onlySaid
             ), !text.isEmpty {
                 UIPasteboard.general.string = text
                 MagpieHaptics.success()
@@ -498,7 +536,7 @@ private struct SessionDetailView: View {
         }
     }
 
-    private func exportToServer() {
+    private func exportToServer(onlySaid: Bool = false) {
         guard let client = app.client else { return }
         isExporting = true
         Task {
@@ -506,7 +544,8 @@ private struct SessionDetailView: View {
             if let path = await viewModel.exportMarkdown(
                 client: client,
                 agent: session.agent,
-                id: session.id
+                id: session.id,
+                onlySaid: onlySaid
             ) {
                 exportPath = path
                 MagpieHaptics.success()
@@ -684,6 +723,15 @@ private struct SessionDetailView: View {
         Task {
             defer { isLoadingTranscript = false }
             self.transcript = await viewModel.fetchTranscript(client: client, agent: session.agent, id: session.id)
+        }
+    }
+
+    private func loadMoreTranscript() {
+        guard let client = app.client, let transcript else { return }
+        Task {
+            if let merged = await viewModel.loadMoreTranscript(client: client, session: session, current: transcript) {
+                self.transcript = merged
+            }
         }
     }
 }

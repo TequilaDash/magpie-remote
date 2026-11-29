@@ -10,6 +10,7 @@ final class SessionsViewModel {
     var saidTotal: Int?
     var saidCut = false
     var isSearchingSaid = false
+    var isLoadingMoreTranscript = false
     var isLoading = false
     var errorMessage: String?
 
@@ -61,25 +62,48 @@ final class SessionsViewModel {
     }
 
     /// 拉取指定会话的完整对话流与工具调用明细
-    func fetchTranscript(client: MagpieAPIClient, agent: String, id: String) async -> TranscriptDTO? {
+    func fetchTranscript(client: MagpieAPIClient, agent: String, id: String, after: Int = 0) async -> TranscriptDTO? {
         do {
-            let query = [
+            var query = [
                 URLQueryItem(name: "agent", value: agent),
                 URLQueryItem(name: "id", value: id)
             ]
+            if after > 0 {
+                query.append(URLQueryItem(name: "after", value: "\(after)"))
+            }
             return try await client.send(.get("/api/sessions/transcript", query: query), as: TranscriptDTO.self)
         } catch {
             return nil
         }
     }
 
+    /// 分页加载被截断会话的后续对话片段（`after=`）。
+    func loadMoreTranscript(client: MagpieAPIClient, session: SessionDTO, current: TranscriptDTO) async -> TranscriptDTO? {
+        guard !isLoadingMoreTranscript else { return nil }
+        isLoadingMoreTranscript = true
+        defer { isLoadingMoreTranscript = false }
+        let nextOffset = (current.from ?? 0) + current.parts.count
+        guard let more = await fetchTranscript(client: client, agent: session.agent, id: session.id, after: nextOffset) else {
+            return nil
+        }
+        var merged = current
+        merged.parts.append(contentsOf: more.parts)
+        merged.cut = more.cut
+        if let turns = more.turns { merged.turns = turns }
+        if let captured = more.captured { merged.captured = captured }
+        return merged
+    }
+
     /// 官方「导出到服务器 Downloads」：`POST /api/sessions/export`。
-    func exportMarkdown(client: MagpieAPIClient, agent: String, id: String) async -> String? {
+    func exportMarkdown(client: MagpieAPIClient, agent: String, id: String, onlySaid: Bool = false) async -> String? {
         do {
-            let query = [
+            var query = [
                 URLQueryItem(name: "agent", value: agent),
                 URLQueryItem(name: "id", value: id)
             ]
+            if onlySaid {
+                query.append(URLQueryItem(name: "only", value: "said"))
+            }
             let res: SessionExportResultDTO = try await client.send(
                 Endpoint(path: "/api/sessions/export", method: .post, query: query),
                 as: SessionExportResultDTO.self
@@ -114,12 +138,15 @@ final class SessionsViewModel {
     }
 
     /// 官方会话的 Markdown 导出（`/api/sessions/markdown`）。
-    func fetchMarkdown(client: MagpieAPIClient, agent: String, id: String) async -> String? {
+    func fetchMarkdown(client: MagpieAPIClient, agent: String, id: String, onlySaid: Bool = false) async -> String? {
         do {
-            let query = [
+            var query = [
                 URLQueryItem(name: "agent", value: agent),
                 URLQueryItem(name: "id", value: id)
             ]
+            if onlySaid {
+                query.append(URLQueryItem(name: "only", value: "said"))
+            }
             let data = try await client.sendData(.get("/api/sessions/markdown", query: query))
             return String(data: data, encoding: .utf8)
         } catch {

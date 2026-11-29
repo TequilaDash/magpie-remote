@@ -24,6 +24,8 @@ struct GroupEditView: View {
     @State private var saveError: String?
     @State private var primed = false
     @State private var classifierDraft = ""
+    @State private var classifierMoreDraft: [String] = []
+    @State private var classifyPromptDraft = ""
     @State private var rulesDraft = ""
     @State private var showingAdvanced = false
     @State private var rulesError: String?
@@ -160,6 +162,12 @@ struct GroupEditView: View {
                     ForEach(GroupRouting.editable, id: \.id) { item in
                         Text(item.label).tag(item.id)
                     }
+                    if !viewModel.jsRoutings.isEmpty {
+                        Divider()
+                        ForEach(viewModel.jsRoutings) { js in
+                            Text(js.displayName).tag(js.id)
+                        }
+                    }
                 }
                 .pickerStyle(.menu)
                 .labelsHidden()
@@ -235,6 +243,63 @@ struct GroupEditView: View {
                     .pickerStyle(.menu)
                     .labelsHidden()
                     .tint(MagpieTheme.accent)
+                }
+
+                if !classifierDraft.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text(String(localized: "备用分类器"))
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(MagpieTheme.textMuted)
+                            Spacer()
+                            Menu {
+                                ForEach(viewModel.deciders.filter { $0.id != classifierDraft && !classifierMoreDraft.contains($0.id) }) { model in
+                                    Button(model.displayName) {
+                                        classifierMoreDraft.append(model.id)
+                                    }
+                                }
+                            } label: {
+                                Label(String(localized: "添加备用"), systemImage: "plus.circle")
+                                    .font(.caption2.weight(.semibold))
+                            }
+                        }
+
+                        if !classifierMoreDraft.isEmpty {
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 6) {
+                                    ForEach(classifierMoreDraft, id: \.self) { id in
+                                        HStack(spacing: 4) {
+                                            Text(id)
+                                                .font(.system(size: 10, design: .monospaced))
+                                            Button {
+                                                classifierMoreDraft.removeAll { $0 == id }
+                                            } label: {
+                                                Image(systemName: "xmark.circle.fill")
+                                                    .font(.system(size: 10))
+                                            }
+                                            .buttonStyle(.plain)
+                                        }
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 4)
+                                        .background(MagpieTheme.pill, in: Capsule())
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(String(localized: "自定义分类提示词（可选）"))
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(MagpieTheme.textMuted)
+                    TextEditor(text: $classifyPromptDraft)
+                        .font(.system(size: 10.5, design: .monospaced))
+                        .scrollContentBackground(.hidden)
+                        .frame(minHeight: 72)
+                        .padding(8)
+                        .background(MagpieTheme.cardSecondary)
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 }
 
                 VStack(alignment: .leading, spacing: 5) {
@@ -446,6 +511,8 @@ struct GroupEditView: View {
         sinkDraft = editing.sink ?? false
         members = editing.members ?? []
         classifierDraft = editing.classifier ?? ""
+        classifierMoreDraft = editing.classifierMore ?? []
+        classifyPromptDraft = editing.classifyPrompt ?? ""
         rulesDraft = editing.rules?.prettyText ?? ""
     }
 
@@ -497,6 +564,10 @@ struct GroupEditView: View {
             keys: editing?.keys,
             accounts: editing?.accounts,
             classifier: classifier.isEmpty ? nil : classifier,
+            classifierMore: classifierMoreDraft.isEmpty ? nil : classifierMoreDraft,
+            classifyPrompt: classifyPromptDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ? nil
+                : classifyPromptDraft.trimmingCharacters(in: .whitespacesAndNewlines),
             rules: rulesValue
         )
         Task {
@@ -527,7 +598,17 @@ private struct GroupMemberPicker: View {
     private var grouped: [(provider: String, items: [GroupModelRefDTO])] {
         let dict = Dictionary(grouping: filtered) { $0.providerName ?? $0.provider ?? "—" }
         return dict.keys.sorted().map { key in
-            (key, dict[key]!.sorted { $0.displayName.localizedCaseInsensitiveCompare($1.displayName) == .orderedAscending })
+            let sortedItems = dict[key]!.sorted { a, b in
+                let ra = a.released ?? ""
+                let rb = b.released ?? ""
+                if ra != rb {
+                    if ra.isEmpty { return false }
+                    if rb.isEmpty { return true }
+                    return ra > rb
+                }
+                return a.displayName.localizedCaseInsensitiveCompare(b.displayName) == .orderedAscending
+            }
+            return (key, sortedItems)
         }
     }
 

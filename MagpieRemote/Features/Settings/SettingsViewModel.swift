@@ -143,6 +143,110 @@ final class SettingsViewModel {
         }
     }
 
+    func setCodexResetDays(client: MagpieAPIClient, least: Int, most: Int) async {
+        isSaving = true
+        errorMessage = nil
+        defer { isSaving = false }
+        do {
+            struct Body: Encodable {
+                let Least: Int
+                let Most: Int
+            }
+            let data = try await client.sendData(
+                try Endpoint.post("/api/settings/codex-reset-days", body: Body(Least: least, Most: most))
+            )
+            try applySettingsResponse(data)
+            MagpieHaptics.success()
+        } catch {
+            errorMessage = (error as? APIError)?.errorDescription ?? error.localizedDescription
+        }
+    }
+
+    func setCodexResetWait(client: MagpieAPIClient, hours: Int) async {
+        isSaving = true
+        errorMessage = nil
+        defer { isSaving = false }
+        do {
+            struct Body: Encodable { let Hours: Int }
+            let data = try await client.sendData(
+                try Endpoint.post("/api/settings/codex-reset-wait", body: Body(Hours: hours))
+            )
+            try applySettingsResponse(data)
+            MagpieHaptics.success()
+        } catch {
+            errorMessage = (error as? APIError)?.errorDescription ?? error.localizedDescription
+        }
+    }
+
+    func setAgentCompactPct(client: MagpieAPIClient, agent: String, pct: Int) async {
+        isSaving = true
+        errorMessage = nil
+        defer { isSaving = false }
+        do {
+            struct Body: Encodable {
+                let Agent: String
+                let Pct: Int
+            }
+            let data = try await client.sendData(
+                try Endpoint.post("/api/settings/agent-compact-pct", body: Body(Agent: agent, Pct: pct))
+            )
+            try applySettingsResponse(data)
+            MagpieHaptics.success()
+        } catch {
+            errorMessage = (error as? APIError)?.errorDescription ?? error.localizedDescription
+        }
+    }
+
+    /// 保存告警推送通道（Telegram Bot / Discord Webhook）；`nil` 字段保持服务端原值，`""` 清空。
+    func saveAlertChannels(
+        client: MagpieAPIClient,
+        telegramToken: String?,
+        telegramChat: String?,
+        discordWebhook: String?
+    ) async -> Bool {
+        var payload: [String: String] = [:]
+        if let telegramToken { payload["telegramToken"] = telegramToken }
+        if let telegramChat { payload["telegramChat"] = telegramChat }
+        if let discordWebhook { payload["discordWebhook"] = discordWebhook }
+        guard let bodyData = try? JSONSerialization.data(withJSONObject: payload) else {
+            errorMessage = String(localized: "请求数据无效")
+            return false
+        }
+        isSaving = true
+        errorMessage = nil
+        defer { isSaving = false }
+        do {
+            let data = try await client.sendData(
+                Endpoint(path: "/api/settings/alert-channels", method: .post, body: bodyData)
+            )
+            try applySettingsResponse(data)
+            MagpieHaptics.success()
+            return true
+        } catch {
+            errorMessage = (error as? APIError)?.errorDescription ?? error.localizedDescription
+            return false
+        }
+    }
+
+    func testAlertChannel(client: MagpieAPIClient, to: String) async -> Bool {
+        isSaving = true
+        errorMessage = nil
+        defer { isSaving = false }
+        do {
+            struct Body: Encodable { let to: String }
+            _ = try await client.sendData(
+                try Endpoint.post("/api/alert-channels/test", body: Body(to: to)),
+                timeout: 30
+            )
+            actionNotice = String(localized: "测试消息已发送到 \(to)")
+            MagpieHaptics.success()
+            return true
+        } catch {
+            errorMessage = (error as? APIError)?.errorDescription ?? error.localizedDescription
+            return false
+        }
+    }
+
     // MARK: - 命名代理（HTTP / SOCKS5 / SSH）
 
     func saveProxy(

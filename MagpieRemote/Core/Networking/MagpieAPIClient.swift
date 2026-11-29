@@ -206,6 +206,7 @@ final class MagpieAPIClient: Sendable {
             throw APIError.decoding("无法解析当前服务端设置对象")
         }
         dict.removeValue(forKey: "proxies")
+        dict.removeValue(forKey: "gpu")
         let encodedValue = try JSONEncoder().encode(value)
         let jsonValue = try JSONSerialization.jsonObject(with: encodedValue, options: .fragmentsAllowed)
         dict[key] = jsonValue

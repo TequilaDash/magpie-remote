@@ -10,6 +10,8 @@ final class ProvidersViewModel {
     var plugins: [PluginSubDTO] = []
     /// 已下架但仍在启用的旧插件迁移提示。
     var withdrawn: [WithdrawnPluginDTO] = []
+    /// 不再向新用户提供添加的内置插件预设 ID。
+    var noNew: [String] = []
     var isLoading = false
     var errorMessage: String?
     var testResult: String?
@@ -24,6 +26,7 @@ final class ProvidersViewModel {
             self.presets = res.presets ?? []
             self.plugins = res.plugins ?? []
             self.withdrawn = res.withdrawn ?? []
+            self.noNew = res.noNew ?? []
         } catch {
             errorMessage = (error as? APIError)?.errorDescription ?? error.localizedDescription
         }
@@ -434,6 +437,82 @@ final class ProvidersViewModel {
 
     func setRestartApp(client: MagpieAPIClient, id: String, on: Bool) async {
         await simpleAction(client: client, path: "/api/provider/restartapp", body: ["id": id, "restartApp": on])
+    }
+
+    func setAutoSwitch(client: MagpieAPIClient, id: String, autoSwitch: Bool) async {
+        await simpleAction(client: client, path: "/api/provider/autoswitch", body: ["id": id, "autoSwitch": autoSwitch])
+    }
+
+    func setAgentAccount(client: MagpieAPIClient, id: String, agent: String, account: String) async {
+        await simpleAction(
+            client: client,
+            path: "/api/provider/agentaccount",
+            body: ["id": id, "agent": agent, "account": account]
+        )
+    }
+
+    func setKeyBalanceAuth(
+        client: MagpieAPIClient,
+        id: String,
+        ref: String,
+        token: String,
+        user: String,
+        clear: Bool
+    ) async -> Bool {
+        await keyAction(
+            client: client,
+            path: "/api/keys/balance",
+            id: id,
+            body: ["Ref": ref, "Token": token, "User": user, "Clear": clear]
+        )
+    }
+
+    func loadProviderGatewayKeys(client: MagpieAPIClient, providerID: String) async -> [ProviderGatewayKeyDTO]? {
+        do {
+            let res: ProviderGatewayKeysResponseDTO = try await client.send(
+                .get("/api/provider-keys", query: [URLQueryItem(name: "provider", value: providerID)]),
+                as: ProviderGatewayKeysResponseDTO.self
+            )
+            return res.keys
+        } catch {
+            errorMessage = (error as? APIError)?.errorDescription ?? error.localizedDescription
+            return nil
+        }
+    }
+
+    func updateProviderGatewayKeys(
+        client: MagpieAPIClient,
+        providerID: String,
+        add: [String],
+        remove: [String]
+    ) async -> Bool {
+        struct Body: Encodable {
+            let provider: String
+            let add: [String]
+            let remove: [String]
+        }
+        isOperating = true
+        errorMessage = nil
+        defer { isOperating = false }
+        do {
+            _ = try await client.sendData(
+                try Endpoint.post("/api/provider-keys", body: Body(provider: providerID, add: add, remove: remove))
+            )
+            MagpieHaptics.success()
+            return true
+        } catch {
+            errorMessage = (error as? APIError)?.errorDescription ?? error.localizedDescription
+            return false
+        }
+    }
+
+    func loadClaudeScreens(client: MagpieAPIClient) async -> ClaudeRunsDTO? {
+        do {
+            return try await client.send(.get("/api/claude/screens"), as: ClaudeRunsDTO.self, timeout: 15)
+        } catch {
+            errorMessage = (error as? APIError)?.errorDescription ?? error.localizedDescription
+            return nil
+        }
     }
 
     /// 账号级设置：用量上限（百分比）、权重与并发上限。

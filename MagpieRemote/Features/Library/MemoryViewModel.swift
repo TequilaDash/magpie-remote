@@ -8,6 +8,9 @@ final class MemoryViewModel {
     var data: MemoryResponseDTO?
     var distill: MemoryDistillDTO?
     var semantic: MemorySemanticDTO?
+    var stats: MemoryStatsDTO?
+    var statsDays = 7
+    var isLoadingStats = false
     var isLoading = false
     var isSaving = false
     var errorMessage: String?
@@ -17,6 +20,7 @@ final class MemoryViewModel {
     var memories: [MemoryDTO] { data?.memories ?? [] }
     var projects: [String: MemoryProjectDTO] { data?.projects ?? [:] }
     var digestOn: Bool { data?.digest ?? false }
+    var digestOmitWhy: Bool { data?.digestOmitWhy ?? false }
 
     func load(client: MagpieAPIClient) async {
         isLoading = true
@@ -87,6 +91,21 @@ final class MemoryViewModel {
 
     func setDigest(client: MagpieAPIClient, on: Bool) async {
         await post(client, path: "/api/memory/digest", body: ["on": on])
+    }
+
+    func setDigestOmitWhy(client: MagpieAPIClient, omitWhy: Bool) async {
+        await post(client, path: "/api/memory/digest", body: ["omitWhy": omitWhy])
+    }
+
+    func loadStats(client: MagpieAPIClient, days: Int? = nil) async {
+        let targetDays = days ?? statsDays
+        statsDays = targetDays
+        isLoadingStats = true
+        defer { isLoadingStats = false }
+        stats = try? await client.send(
+            .get("/api/memory/stats", query: [URLQueryItem(name: "days", value: "\(targetDays)")]),
+            as: MemoryStatsDTO.self
+        )
     }
 
     // MARK: - 蒸馏

@@ -16,6 +16,10 @@ final class GroupsViewModel {
     var gatewayKeys: [GroupGatewayKeyDTO] = []
     var defaults = GroupDefaultsDTO()
     var found = true
+    var ofOne = false
+    var jsRoutings: [JSRoutingDTO] = []
+    var links: [String: GroupShareMineDTO] = [:]
+    var fromLinks: [String: GroupShareFromDTO] = [:]
     var isLoading = false
     var isOperating = false
     var errorMessage: String?
@@ -47,6 +51,10 @@ final class GroupsViewModel {
         gatewayKeys = res.gatewayKeys ?? []
         defaults = res.defaults ?? GroupDefaultsDTO()
         if let f = res.found { found = f }
+        if let o = res.ofOne { ofOne = o }
+        jsRoutings = res.jsRoutings ?? []
+        links = res.links ?? [:]
+        fromLinks = res.from ?? [:]
     }
 
     // MARK: - 动作
@@ -63,10 +71,33 @@ final class GroupsViewModel {
             keys: draft.keys,
             accounts: draft.accounts,
             classifier: draft.classifier,
+            classifierMore: draft.classifierMore,
+            classifyPrompt: draft.classifyPrompt,
             rules: draft.rules,
             from: from
         )
         return await perform(client: client, path: "/api/groups/save", body: request)
+    }
+
+    func setOfOne(client: MagpieAPIClient, on: Bool) async -> Bool {
+        await perform(client: client, path: "/api/groups/ofone", body: GroupActionBody(on: on))
+    }
+
+    func testMember(client: MagpieAPIClient, providerID: String, modelID: String) async -> ProviderTestResultDTO? {
+        do {
+            let res: ProviderTestResponseDTO = try await client.send(
+                .post(
+                    "/api/provider/test",
+                    body: ProviderTestRequest(id: providerID, account: nil, test: [modelID], run: nil)
+                ),
+                as: ProviderTestResponseDTO.self,
+                timeout: 120
+            )
+            return res.results.first
+        } catch {
+            errorMessage = (error as? APIError)?.errorDescription ?? error.localizedDescription
+            return nil
+        }
     }
 
     func delete(client: MagpieAPIClient, id: String) async -> Bool {
@@ -135,13 +166,84 @@ final class GroupsViewModel {
         }
     }
 
-    /// 从文本导入组。
-    func importGroup(client: MagpieAPIClient, text: String, replaceExisting: Bool) async -> Bool {
+    /// 从文本或分享链接导入组。
+    func importGroup(
+        client: MagpieAPIClient,
+        text: String,
+        source: String? = nil,
+        into: String? = nil,
+        use: [String: String]? = nil,
+        replaceExisting: Bool
+    ) async -> Bool {
         await perform(
             client: client,
             path: "/api/groups/import",
-            body: GroupActionBody(text: text, replace: replaceExisting)
+            body: GroupActionBody(
+                text: text,
+                replace: replaceExisting,
+                source: source,
+                into: into,
+                use: use
+            )
         )
+    }
+
+    /// 预览导入计划（`POST /api/groups/preview`）。
+    func previewImport(
+        client: MagpieAPIClient,
+        text: String,
+        source: String? = nil,
+        into: String? = nil,
+        use: [String: String]? = nil,
+        replaceExisting: Bool
+    ) async -> GroupSharePreviewDTO? {
+        isOperating = true
+        errorMessage = nil
+        defer { isOperating = false }
+        do {
+            return try await client.send(
+                .post(
+                    "/api/groups/preview",
+                    body: GroupActionBody(
+                        text: text,
+                        replace: replaceExisting,
+                        source: source,
+                        into: into,
+                        use: use
+                    )
+                ),
+                as: GroupSharePreviewDTO.self,
+                timeout: 30
+            )
+        } catch {
+            errorMessage = (error as? APIError)?.errorDescription ?? error.localizedDescription
+            return nil
+        }
+    }
+
+    /// 发布或更新分享链接到 usemagpie.ai（`POST /api/groups/publish`）。
+    func publishGroup(client: MagpieAPIClient, id: String, meta: GroupShareMetaDTO) async -> GroupShareMineDTO? {
+        isOperating = true
+        errorMessage = nil
+        defer { isOperating = false }
+        do {
+            let res: GroupsResponseDTO = try await client.send(
+                .post("/api/groups/publish", body: GroupActionBody(id: id, meta: meta)),
+                as: GroupsResponseDTO.self,
+                timeout: 30
+            )
+            apply(res)
+            MagpieHaptics.success()
+            return res.published ?? res.links?[id]
+        } catch {
+            errorMessage = (error as? APIError)?.errorDescription ?? error.localizedDescription
+            return nil
+        }
+    }
+
+    /// 撤下已分享的路由组链接（`POST /api/groups/unpublish`）。
+    func unpublishGroup(client: MagpieAPIClient, id: String) async -> Bool {
+        await perform(client: client, path: "/api/groups/unpublish", body: GroupActionBody(id: id))
     }
 
     private struct GroupActionBody: Encodable {
@@ -157,6 +259,10 @@ final class GroupsViewModel {
         var replace: Bool? = nil
         var skip: [String]? = nil
         var order: [String]? = nil
+        var meta: GroupShareMetaDTO? = nil
+        var source: String? = nil
+        var into: String? = nil
+        var use: [String: String]? = nil
     }
 
     private func perform<Body: Encodable>(client: MagpieAPIClient, path: String, body: Body) async -> Bool {

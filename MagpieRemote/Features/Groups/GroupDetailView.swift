@@ -17,6 +17,8 @@ struct GroupDetailView: View {
     @State private var showingEdit = false
     @State private var showingShare = false
     @State private var showingDelete = false
+    @State private var testingMembers: Set<String> = []
+    @State private var memberTestResults: [String: ProviderTestResultDTO] = [:]
 
     private var group: GroupDTO? {
         activeVM.group(ref: groupRef)
@@ -154,6 +156,12 @@ struct GroupDetailView: View {
                     Text(group.ref)
                         .font(.system(size: 11, design: .monospaced))
                         .foregroundStyle(MagpieTheme.textMuted)
+
+                    if let from = activeVM.fromLinks[group.id] {
+                        Text(String(localized: "导入自：\(from.title ?? from.id) (v\(from.version))"))
+                            .font(.caption2)
+                            .foregroundStyle(MagpieTheme.cyan)
+                    }
                 }
 
                 Spacer()
@@ -357,10 +365,41 @@ struct GroupDetailView: View {
                             .font(.system(size: 9, design: .monospaced))
                             .foregroundStyle(MagpieTheme.textMuted.opacity(0.85))
                     }
+                    if let result = memberTestResults[member.id] {
+                        if result.succeeded {
+                            Text("\(Int(result.ms ?? 0))ms ✓")
+                                .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(MagpieTheme.green)
+                        } else {
+                            Text(result.error ?? String(localized: "失败"))
+                                .font(.system(size: 9.5, design: .monospaced))
+                                .foregroundStyle(MagpieTheme.red)
+                                .lineLimit(1)
+                        }
+                    }
                 }
             }
 
             Spacer(minLength: 4)
+
+            if member.canTestIndividually {
+                Button {
+                    testMember(member)
+                } label: {
+                    if testingMembers.contains(member.id) {
+                        ProgressView().controlSize(.mini)
+                    } else {
+                        Text(String(localized: "测试"))
+                            .font(.system(size: 10, weight: .semibold))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(MagpieTheme.accentSoft, in: Capsule())
+                            .foregroundStyle(MagpieTheme.accent)
+                    }
+                }
+                .buttonStyle(.plain)
+                .disabled(testingMembers.contains(member.id))
+            }
 
             if !member.isReady {
                 Text(String(localized: "未就绪"))
@@ -371,6 +410,19 @@ struct GroupDetailView: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .opacity(member.isReady ? 1 : 0.75)
+    }
+
+    private func testMember(_ member: GroupMemberDTO) {
+        guard let client = app.client, let providerID = member.provider else { return }
+        let modelID = member.of ?? member.model ?? member.id
+        testingMembers.insert(member.id)
+        Task {
+            defer { testingMembers.remove(member.id) }
+            if let result = await activeVM.testMember(client: client, providerID: providerID, modelID: modelID) {
+                memberTestResults[member.id] = result
+                if result.succeeded { MagpieHaptics.success() } else { MagpieHaptics.medium() }
+            }
+        }
     }
 
     // MARK: - 嵌套组

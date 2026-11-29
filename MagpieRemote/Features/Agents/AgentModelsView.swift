@@ -9,6 +9,7 @@ struct AgentModelsView: View {
     @Environment(AppModel.self) private var app
     @State private var viewModel = AgentModelsViewModel()
     @State private var mode: Mode = .all
+    @State private var groupByMaker = false
     @State private var searchText = ""
     @State private var editMode: EditMode = .active
 
@@ -46,10 +47,28 @@ struct AgentModelsView: View {
         }
     }
 
+    private var hasMakers: Bool {
+        viewModel.models.contains { !($0.maker ?? "").isEmpty }
+    }
+
     private var groupedModels: [(group: String, models: [AgentModelDTO])] {
-        let dict = Dictionary(grouping: filteredModels, by: \.groupName)
+        let dict = Dictionary(grouping: filteredModels) { model in
+            (groupByMaker && hasMakers) ? model.makerGroupName : model.groupName
+        }
         return dict.keys.sorted().map { key in
-            (key, dict[key]!.sorted { $0.displayName.localizedCaseInsensitiveCompare($1.displayName) == .orderedAscending })
+            let items = dict[key]!.sorted { a, b in
+                if !viewModel.isOrdered {
+                    let ra = a.released ?? ""
+                    let rb = b.released ?? ""
+                    if ra != rb {
+                        if ra.isEmpty { return false }
+                        if rb.isEmpty { return true }
+                        return ra > rb
+                    }
+                }
+                return a.displayName.localizedCaseInsensitiveCompare(b.displayName) == .orderedAscending
+            }
+            return (key, items)
         }
     }
 
@@ -131,6 +150,16 @@ struct AgentModelsView: View {
                         }
                     ))
 
+                    if viewModel.only {
+                        Toggle(String(localized: "自动加入提供商勾选的模型"), isOn: Binding(
+                            get: { viewModel.joins },
+                            set: { on in
+                                guard let client = app.client else { return }
+                                Task { await viewModel.setJoins(client: client, agentID: agentID, joins: on) }
+                            }
+                        ))
+                    }
+
                     Toggle(String(localized: "隐藏 Agent 自带模型"), isOn: Binding(
                         get: { viewModel.ownHidden },
                         set: { on in
@@ -138,6 +167,10 @@ struct AgentModelsView: View {
                             Task { await viewModel.setOwnHidden(client: client, agentID: agentID, on: on) }
                         }
                     ))
+
+                    if hasMakers && mode != .order {
+                        Toggle(String(localized: "按模型厂商分组"), isOn: $groupByMaker)
+                    }
 
                     Divider()
 
@@ -214,6 +247,36 @@ struct AgentModelsView: View {
                         }
                     }
                 }
+
+                if !viewModel.leftOut.isEmpty {
+                    Section {
+                        ForEach(viewModel.leftOut) { item in
+                            HStack(spacing: 10) {
+                                MagpieIconView(
+                                    icon: item.icon ?? item.id,
+                                    name: item.name,
+                                    size: 22,
+                                    cornerRadius: 5
+                                )
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(item.name)
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(MagpieTheme.textPrimary)
+                                    let viaText = item.via.joined(separator: "、")
+                                    Text(
+                                        viaText.isEmpty
+                                            ? String(localized: "仅经路由组提供 (\(item.models.count) 个模型)")
+                                            : String(localized: "通过路由组「\(viaText)」提供 (\(item.models.count) 个模型)")
+                                    )
+                                    .font(.caption2)
+                                    .foregroundStyle(MagpieTheme.textMuted)
+                                }
+                            }
+                        }
+                    } header: {
+                        Text(String(localized: "未直接列出的提供商"))
+                    }
+                }
             }
             .scrollContentBackground(.hidden)
             .listStyle(.insetGrouped)
@@ -222,6 +285,7 @@ struct AgentModelsView: View {
 
     private func row(_ model: AgentModelDTO) -> some View {
         Button {
+            if model.isOff { return }
             toggle(model)
         } label: {
             HStack(spacing: 11) {
@@ -236,16 +300,22 @@ struct AgentModelsView: View {
                     HStack(spacing: 5) {
                         Text(model.displayName)
                             .font(.system(size: 12.5, weight: .medium, design: .monospaced))
-                            .foregroundStyle(model.isHidden ? MagpieTheme.textMuted : MagpieTheme.textPrimary)
+                            .foregroundStyle((model.isHidden || model.isOff) ? MagpieTheme.textMuted : MagpieTheme.textPrimary)
                             .lineLimit(1)
+                        if model.isOff {
+                            MagpieStatusChip(text: String(localized: "全局已关"), color: MagpieTheme.amber)
+                        }
                         if model.inUse == true {
                             MagpieStatusChip(text: String(localized: "使用中"), color: MagpieTheme.green)
                         }
                         if model.own == true {
                             MagpieStatusChip(text: String(localized: "自带"), color: MagpieTheme.cyan)
                         }
-                        if let kept = model.kept, !kept.isEmpty {
-                            MagpieStatusChip(text: kept.joined(separator: "/"), color: MagpieTheme.purple)
+                        if model.isKept == true {
+                            MagpieStatusChip(
+                                text: (model.kept?.isEmpty == false) ? model.kept!.joined(separator: "/") : String(localized: "已保留"),
+                                color: MagpieTheme.purple
+                            )
                         }
                     }
                     HStack(spacing: 6) {
@@ -258,18 +328,25 @@ struct AgentModelsView: View {
                                 .font(.system(size: 9.5, design: .monospaced))
                                 .foregroundStyle(MagpieTheme.textMuted.opacity(0.85))
                         }
+                        if let released = model.released, !released.isEmpty {
+                            Text(released)
+                                .font(.system(size: 9.5, design: .monospaced))
+                                .foregroundStyle(MagpieTheme.textMuted.opacity(0.75))
+                        }
                     }
                 }
 
                 Spacer(minLength: 4)
 
-                Image(systemName: model.isHidden ? "circle" : "checkmark.circle.fill")
+                Image(systemName: (model.isHidden || model.isOff) ? "circle" : "checkmark.circle.fill")
                     .font(.system(size: 17))
-                    .foregroundStyle(model.isHidden ? MagpieTheme.textMuted.opacity(0.55) : MagpieTheme.accent)
+                    .foregroundStyle((model.isHidden || model.isOff) ? MagpieTheme.textMuted.opacity(0.4) : MagpieTheme.accent)
             }
             .contentShape(Rectangle())
+            .opacity(model.isOff ? 0.6 : 1)
         }
         .buttonStyle(.plain)
+        .disabled(model.isOff)
     }
 
     private func toggle(_ model: AgentModelDTO) {
@@ -284,6 +361,9 @@ struct AgentModelsView: View {
                 }
                 await viewModel.setShown(client: client, agentID: agentID, shown: Array(shown).sorted())
             } else {
+                if model.isHidden && model.isKept == true {
+                    await viewModel.widen(client: client, agentID: agentID, ids: [model.id])
+                }
                 var hidden = Set(viewModel.models.filter { $0.isHidden }.map(\.id))
                 if hidden.contains(model.id) {
                     hidden.remove(model.id)

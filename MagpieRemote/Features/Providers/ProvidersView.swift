@@ -191,7 +191,7 @@ struct ProvidersView: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
-                .padding(.bottom, 96)
+                .padding(.bottom, 24)
                 .animation(.spring(response: 0.35, dampingFraction: 0.86), value: viewModel.providers.map(\.id))
             }
             .magpiePageBackground()

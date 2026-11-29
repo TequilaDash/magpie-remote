@@ -112,6 +112,21 @@ struct ProviderDetailView: View {
     @State private var settingsModelEfforts: Set<String> = []
     @State private var settingsModelAvailableEfforts: [String] = []
     @State private var settingsModelImages = false
+    @State private var addressesDraft = ""
+    @State private var mediaURLDraft = ""
+    @State private var mediaAPIDraft = ""
+    @State private var firstTokenDraft = 0
+    @State private var freeOnlyDraft = false
+    @State private var rateReadHoursDraft = 0
+    @State private var accessKeyIDDraft = ""
+    @State private var secretAccessKeyDraft = ""
+    @State private var sessionTokenDraft = ""
+    @State private var clearAccessKeyDraft = false
+    @State private var clearSessionTokenDraft = false
+    @State private var showingGatewayKeys = false
+    @State private var showingAgentAccounts = false
+    @State private var showingClaudeScreens = false
+    @State private var balanceAuthTarget: ProviderDTO.KeyItemDTO?
 
     private var provider: ProviderDTO? {
         activeVM.providers.first { $0.id == providerID }
@@ -300,6 +315,34 @@ struct ProviderDetailView: View {
         }
         .sheet(isPresented: $showingRevealedKey) {
             ProviderKeyRevealSheet(key: revealedKey)
+        }
+        .sheet(isPresented: $showingGatewayKeys) {
+            if let provider {
+                ProviderGatewayKeysSheet(provider: provider, viewModel: activeVM)
+            }
+        }
+        .sheet(isPresented: $showingAgentAccounts) {
+            if let provider {
+                AgentAccountBindingSheet(provider: provider, viewModel: activeVM)
+            }
+        }
+        .sheet(isPresented: $showingClaudeScreens) {
+            ClaudeScreensSheet(viewModel: activeVM)
+        }
+        .sheet(item: $balanceAuthTarget) { keyItem in
+            if let provider {
+                KeyBalanceAuthSheet(keyItem: keyItem) { user, token, clear in
+                    guard let client = app.client else { return false }
+                    return await activeVM.setKeyBalanceAuth(
+                        client: client,
+                        id: provider.id,
+                        ref: keyItem.id,
+                        token: token,
+                        user: user,
+                        clear: clear
+                    )
+                }
+            }
         }
         .sheet(isPresented: Binding(
             get: { accountSettingsUser != nil },
@@ -590,7 +633,55 @@ struct ProviderDetailView: View {
                         endpointField(String(localized: "Responses URL"), text: $responsesDraft, placeholder: "https://…/v1")
                         endpointField(String(localized: "Anthropic Messages URL"), text: $anthropicDraft, placeholder: "https://…")
                         endpointField(String(localized: "Gemini URL"), text: $geminiDraft, placeholder: "https://…/v1beta")
+                        endpointField(String(localized: "媒体生成 URL"), text: $mediaURLDraft, placeholder: "https://…/v1")
+                        pickerRow(
+                            String(localized: "媒体 API 风格"),
+                            subtitle: String(localized: "用于图片与视频生成的请求协议"),
+                            icon: "photo.on.rectangle.angled",
+                            tint: MagpieTheme.purple,
+                            selection: $mediaAPIDraft,
+                            options: [
+                                ("", String(localized: "自动")),
+                                ("openai", "OpenAI"),
+                                ("ark", String(localized: "火山方舟 Ark"))
+                            ]
+                        )
                         endpointField(String(localized: "代理"), text: $proxyDraft, placeholder: "http://127.0.0.1:7890")
+                        if provider?.preset?.hasPrefix("remote") == true || provider?.addresses != nil {
+                            textEditorBlock(
+                                title: String(localized: "备用 Remote 地址"),
+                                hint: String(localized: "每行一个远端 magpie 地址，按顺序故障转移"),
+                                text: $addressesDraft,
+                                minHeight: 68
+                            )
+                        }
+                        if provider?.accessKey != nil || provider?.preset == "bedrock" {
+                            endpointField(String(localized: "Access Key ID"), text: $accessKeyIDDraft, placeholder: provider?.accessKey?.id ?? "AKIA…")
+                            endpointField(
+                                String(localized: "Secret Access Key"),
+                                text: $secretAccessKeyDraft,
+                                placeholder: provider?.accessKey?.secretSet == true ? String(localized: "已保存，留空保持") : "Secret"
+                            )
+                            endpointField(
+                                String(localized: "Session Token (可选)"),
+                                text: $sessionTokenDraft,
+                                placeholder: provider?.accessKey?.tokenSet == true ? String(localized: "已保存，留空保持") : "Token"
+                            )
+                            toggleRow(
+                                String(localized: "清除 Session Token"),
+                                subtitle: String(localized: "保存时移除临时会话令牌"),
+                                icon: "xmark.circle",
+                                tint: MagpieTheme.amber,
+                                isOn: $clearSessionTokenDraft
+                            )
+                            toggleRow(
+                                String(localized: "清除 Access Key"),
+                                subtitle: String(localized: "保存时移除全部 AK/SK 凭证"),
+                                icon: "trash",
+                                tint: MagpieTheme.red,
+                                isOn: $clearAccessKeyDraft
+                            )
+                        }
                     }
                     .padding(.top, 8)
                 } label: {
@@ -601,6 +692,51 @@ struct ProviderDetailView: View {
                         Spacer()
                     }
                     .foregroundStyle(MagpieTheme.textSecondary)
+                }
+
+                Divider().background(MagpieTheme.borderSubtle)
+
+                Button {
+                    showingGatewayKeys = true
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "key.viewfinder")
+                            .foregroundStyle(MagpieTheme.cyan)
+                        Text(String(localized: "网关密钥访问范围…"))
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(MagpieTheme.textPrimary)
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(MagpieTheme.textMuted)
+                    }
+                    .padding(.vertical, 4)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                if let p = provider, !(p.agentChoices ?? []).isEmpty, ((p.keyList?.count ?? 0) > 1 || p.accountLogins.count > 1) {
+                    Button {
+                        showingAgentAccounts = true
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "person.badge.shield.checkmark.fill")
+                                .foregroundStyle(MagpieTheme.purple)
+                            Text(String(localized: "按 Agent 固定账号…"))
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(MagpieTheme.textPrimary)
+                            Spacer()
+                            if let count = p.agentAccounts?.count, count > 0 {
+                                MagpieStatusChip(text: "\(count)", color: MagpieTheme.purple)
+                            }
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(MagpieTheme.textMuted)
+                        }
+                        .padding(.vertical, 4)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                 }
             }
             .padding(14)
@@ -715,6 +851,34 @@ struct ProviderDetailView: View {
                         .foregroundStyle(rest.notice == true ? MagpieTheme.amber : MagpieTheme.red)
                         .lineLimit(2)
                 }
+
+                if let rests = key.rests, !rests.isEmpty {
+                    ForEach(rests.prefix(3)) { modelRest in
+                        let prefix = (modelRest.model?.isEmpty == false) ? "\(modelRest.model!): " : ""
+                        let msg = (modelRest.why?.isEmpty == false) ? modelRest.why! : String(localized: "模型冷却中")
+                        Text("\(prefix)\(msg)")
+                            .font(.caption2)
+                            .foregroundStyle(modelRest.notice == true ? MagpieTheme.amber : MagpieTheme.red)
+                            .lineLimit(1)
+                    }
+                }
+
+                if let capHeld = key.capHeld, let free = capHeld.free, !free.isEmpty {
+                    Text(String(localized: "已达消费上限，仍可用免费模型 \(free.count) 个"))
+                        .font(.caption2)
+                        .foregroundStyle(MagpieTheme.amber)
+                        .lineLimit(1)
+                }
+
+                if provider?.keyBalanceAuth == true,
+                   (key.balanceAuth?.token == true || !(key.balanceAuth?.user ?? "").isEmpty) {
+                    MagpieStatusChip(
+                        text: (key.balanceAuth?.user?.isEmpty == false)
+                            ? String(localized: "独立余额 #\(key.balanceAuth!.user!)")
+                            : String(localized: "已设独立余额凭证"),
+                        color: MagpieTheme.cyan
+                    )
+                }
             }
 
             Spacer(minLength: 4)
@@ -745,6 +909,13 @@ struct ProviderDetailView: View {
                     Task { _ = await activeVM.useKey(client: client, id: providerID, ref: key.id) }
                 } label: {
                     Label(String(localized: "设为当前密钥"), systemImage: "checkmark.circle")
+                }
+            }
+            if provider?.keyBalanceAuth == true {
+                Button {
+                    balanceAuthTarget = key
+                } label: {
+                    Label(String(localized: "余额认证…"), systemImage: "creditcard")
                 }
             }
             Button(role: .destructive) {
@@ -1325,6 +1496,64 @@ struct ProviderDetailView: View {
                         }
                     )
                 )
+
+                if provider.switchOnly == true {
+                    rowDivider
+                    toggleRow(
+                        String(localized: "低配额自动切换登录"),
+                        subtitle: String(localized: "仅切换模式下检测到额度将尽时自动换号"),
+                        icon: "arrow.triangle.2.circlepath",
+                        tint: MagpieTheme.green,
+                        isOn: Binding(
+                            get: { provider.autoSwitch ?? false },
+                            set: { on in
+                                guard let client = app.client else { return }
+                                Task { await activeVM.setAutoSwitch(client: client, id: provider.id, autoSwitch: on) }
+                            }
+                        )
+                    )
+                }
+
+                if let wait = provider.agyWait {
+                    rowDivider
+                    HStack(spacing: 8) {
+                        Image(systemName: "hourglass.badge.plus")
+                            .foregroundStyle(MagpieTheme.amber)
+                        Text(String(localized: "等待 \(wait.app ?? "应用") 退出后再从 \(wait.from ?? "—") 切到 \(wait.to ?? "—")"))
+                            .font(.caption2)
+                            .foregroundStyle(MagpieTheme.textSecondary)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                }
+
+                if provider.id == "claude" {
+                    rowDivider
+                    Button {
+                        showingClaudeScreens = true
+                    } label: {
+                        HStack(spacing: 10) {
+                            editorGlyph("terminal.fill", tint: MagpieTheme.cyan)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(String(localized: "查看 Claude Code 运行画面…"))
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(MagpieTheme.textPrimary)
+                                Text(String(localized: "检查隐藏运行中的 Claude Code 进程与屏幕输出"))
+                                    .font(.caption2)
+                                    .foregroundStyle(MagpieTheme.textMuted)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(MagpieTheme.textMuted)
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 11)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
             }
         }
     }
@@ -1339,6 +1568,16 @@ struct ProviderDetailView: View {
                     icon: "square.3.layers.3d",
                     tint: MagpieTheme.cyan,
                     isOn: $unlistedDraft
+                )
+
+                rowDivider
+
+                toggleRow(
+                    String(localized: "仅自动提供免费模型"),
+                    subtitle: String(localized: "只自动同步并暴露该提供商的全部免费模型（每 6 小时刷新）"),
+                    icon: "gift.fill",
+                    tint: MagpieTheme.green,
+                    isOn: $freeOnlyDraft
                 )
 
                 rowDivider
@@ -1403,6 +1642,31 @@ struct ProviderDetailView: View {
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
+
+                rowDivider
+
+                stepperRow(
+                    String(localized: "首字超时 (秒)"),
+                    subtitle: String(localized: "该提供方独立的首字响应超时，0 为跟随默认"),
+                    icon: "timer",
+                    tint: MagpieTheme.amber,
+                    value: $firstTokenDraft,
+                    range: 0...600,
+                    step: 5
+                )
+
+                if provider.topUpRate != nil || provider.keyGroupRates != nil {
+                    rowDivider
+                    stepperRow(
+                        String(localized: "倍率刷新间隔 (小时)"),
+                        subtitle: String(localized: "中转组与账号倍率自动读取间隔，0 为默认 6 小时"),
+                        icon: "arrow.clockwise",
+                        tint: MagpieTheme.cyan,
+                        value: $rateReadHoursDraft,
+                        range: 0...168,
+                        step: 1
+                    )
+                }
             }
         }
     }
@@ -2007,6 +2271,16 @@ struct ProviderDetailView: View {
                     .font(.caption2)
                     .foregroundStyle(MagpieTheme.textMuted)
             }
+            if let ip = egress.ip, !ip.isEmpty {
+                HStack(spacing: 6) {
+                    Text("IP: \(ip)")
+                        .font(.system(size: 10.5, design: .monospaced))
+                        .foregroundStyle(MagpieTheme.textMuted)
+                    if egress.mine == true {
+                        MagpieStatusChip(text: String(localized: "匹配出口白名单"), color: MagpieTheme.green)
+                    }
+                }
+            }
             if let err = egress.error, !err.isEmpty {
                 Text(err)
                     .font(.caption2)
@@ -2294,6 +2568,17 @@ struct ProviderDetailView: View {
         keepLoginAsDraft = p.keepLoginAs ?? ""
         contextsDraft = p.contexts ?? [:]
         outputsDraft = p.outputs ?? [:]
+        addressesDraft = (p.addresses ?? []).joined(separator: "\n")
+        mediaURLDraft = p.mediaURL ?? ""
+        mediaAPIDraft = p.mediaAPI ?? ""
+        firstTokenDraft = p.firstToken ?? 0
+        freeOnlyDraft = p.freeOnly ?? false
+        rateReadHoursDraft = p.rateReadHours ?? 0
+        accessKeyIDDraft = p.accessKey?.id ?? ""
+        secretAccessKeyDraft = ""
+        sessionTokenDraft = ""
+        clearAccessKeyDraft = false
+        clearSessionTokenDraft = false
         renameIDDraft = p.id
 
         let all = (p.models ?? []).map(\.id)
@@ -2418,7 +2703,20 @@ struct ProviderDetailView: View {
             balanceMethod: trimmedOrNil(balanceMethodDraft),
             balanceToken: trimmedOrNil(balanceTokenDraft),
             contexts: contextsDraft,
-            outputs: outputsDraft
+            outputs: outputsDraft,
+            addresses: (provider.preset?.hasPrefix("remote") == true || provider.addresses != nil)
+                ? (parseList(addressesDraft) ?? [])
+                : nil,
+            mediaURL: trimmedOrNil(mediaURLDraft),
+            mediaAPI: mediaAPIDraft.isEmpty ? nil : mediaAPIDraft,
+            firstToken: firstTokenDraft,
+            freeOnly: freeOnlyDraft,
+            rateReadHours: (provider.topUpRate != nil || provider.keyGroupRates != nil || rateReadHoursDraft > 0) ? rateReadHoursDraft : nil,
+            accessKeyID: trimmedOrNil(accessKeyIDDraft),
+            secretAccessKey: trimmedOrNil(secretAccessKeyDraft),
+            sessionToken: trimmedOrNil(sessionTokenDraft),
+            clearAccessKey: clearAccessKeyDraft ? true : nil,
+            clearSessionToken: clearSessionTokenDraft ? true : nil
         )
     }
 

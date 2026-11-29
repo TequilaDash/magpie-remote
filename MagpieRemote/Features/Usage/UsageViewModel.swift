@@ -54,11 +54,17 @@ final class UsageViewModel {
     var ledgerRetriedOnly = false
     var ledgerProvider = ""
     var ledgerAgent = ""
+    var ledgerPurpose = ""
+    var serverTimeZone = ""
     var ledgerOffset = 0
     var ledgerTotal = 0
     var ledgerHasMore = false
 
     let pageSize = 50
+
+    private var effectiveTimeZone: String {
+        serverTimeZone.isEmpty ? TimeZone.current.identifier : serverTimeZone
+    }
 
     func load(client: MagpieAPIClient, resetLedger: Bool = false) async {
         isLoading = true
@@ -68,7 +74,7 @@ final class UsageViewModel {
             let usage: UsageDTO = try await client.send(
                 .get("/api/usage", query: [
                     URLQueryItem(name: "period", value: period),
-                    URLQueryItem(name: "tz", value: TimeZone.current.identifier)
+                    URLQueryItem(name: "tz", value: effectiveTimeZone)
                 ]),
                 as: UsageDTO.self,
                 timeout: 60
@@ -101,13 +107,15 @@ final class UsageViewModel {
                 URLQueryItem(name: "period", value: period),
                 URLQueryItem(name: "offset", value: "\(ledgerOffset)"),
                 URLQueryItem(name: "limit", value: "\(pageSize)"),
-                URLQueryItem(name: "tz", value: TimeZone.current.identifier)
+                URLQueryItem(name: "tz", value: effectiveTimeZone)
             ]
             let q = ledgerQuery.trimmingCharacters(in: .whitespacesAndNewlines)
             if !q.isEmpty { query.append(URLQueryItem(name: "q", value: q)) }
             if ledgerFailedOnly { query.append(URLQueryItem(name: "failed", value: "1")) }
+            if ledgerRetriedOnly { query.append(URLQueryItem(name: "retried", value: "1")) }
             if !ledgerProvider.isEmpty { query.append(URLQueryItem(name: "provider", value: ledgerProvider)) }
             if !ledgerAgent.isEmpty { query.append(URLQueryItem(name: "agent", value: ledgerAgent)) }
+            if !ledgerPurpose.isEmpty { query.append(URLQueryItem(name: "purpose", value: ledgerPurpose)) }
 
             let response: UsageLedgerDTO = try await client.send(
                 .get("/api/usage/requests", query: query),
@@ -119,6 +127,7 @@ final class UsageViewModel {
                 self.ledger = response
             } else if var existing = self.ledger {
                 existing.rows = (existing.rows ?? []) + rows
+                existing.tools = response.tools
                 self.ledger = existing
             }
             ledgerOffset += rows.count
@@ -134,13 +143,14 @@ final class UsageViewModel {
         defer { isHeatmapLoading = false }
         do {
             var query: [URLQueryItem] = [
-                URLQueryItem(name: "tz", value: TimeZone.current.identifier)
+                URLQueryItem(name: "tz", value: effectiveTimeZone)
             ]
             let q = ledgerQuery.trimmingCharacters(in: .whitespacesAndNewlines)
             if !q.isEmpty { query.append(URLQueryItem(name: "q", value: q)) }
             if ledgerFailedOnly { query.append(URLQueryItem(name: "failed", value: "1")) }
             if !ledgerProvider.isEmpty { query.append(URLQueryItem(name: "provider", value: ledgerProvider)) }
             if !ledgerAgent.isEmpty { query.append(URLQueryItem(name: "agent", value: ledgerAgent)) }
+            if !ledgerPurpose.isEmpty { query.append(URLQueryItem(name: "purpose", value: ledgerPurpose)) }
             heatmap = try await client.send(
                 .get("/api/usage/heatmap", query: query),
                 as: UsageHeatmapDTO.self,
@@ -366,7 +376,7 @@ final class UsageViewModel {
         defer { isOperating = false }
         var query = [
             URLQueryItem(name: "period", value: period),
-            URLQueryItem(name: "tz", value: TimeZone.current.identifier)
+            URLQueryItem(name: "tz", value: effectiveTimeZone)
         ]
         let q = ledgerQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         if !q.isEmpty { query.append(URLQueryItem(name: "q", value: q)) }
@@ -374,6 +384,7 @@ final class UsageViewModel {
         if ledgerRetriedOnly { query.append(URLQueryItem(name: "retried", value: "1")) }
         if !ledgerProvider.isEmpty { query.append(URLQueryItem(name: "provider", value: ledgerProvider)) }
         if !ledgerAgent.isEmpty { query.append(URLQueryItem(name: "agent", value: ledgerAgent)) }
+        if !ledgerPurpose.isEmpty { query.append(URLQueryItem(name: "purpose", value: ledgerPurpose)) }
         do {
             return try await client.send(
                 Endpoint(path: "/api/usage/requests/export", method: .post, query: query),
@@ -393,7 +404,7 @@ final class UsageViewModel {
         defer { isOperating = false }
         var query = [
             URLQueryItem(name: "period", value: period),
-            URLQueryItem(name: "tz", value: TimeZone.current.identifier)
+            URLQueryItem(name: "tz", value: effectiveTimeZone)
         ]
         let q = ledgerQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         if !q.isEmpty { query.append(URLQueryItem(name: "q", value: q)) }
@@ -401,6 +412,7 @@ final class UsageViewModel {
         if ledgerRetriedOnly { query.append(URLQueryItem(name: "retried", value: "1")) }
         if !ledgerProvider.isEmpty { query.append(URLQueryItem(name: "provider", value: ledgerProvider)) }
         if !ledgerAgent.isEmpty { query.append(URLQueryItem(name: "agent", value: ledgerAgent)) }
+        if !ledgerPurpose.isEmpty { query.append(URLQueryItem(name: "purpose", value: ledgerPurpose)) }
         do {
             let data = try await client.sendData(
                 Endpoint(path: "/api/usage/requests.csv", method: .get, query: query),

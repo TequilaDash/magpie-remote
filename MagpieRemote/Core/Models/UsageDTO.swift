@@ -78,6 +78,8 @@ struct QuotaItemDTO: Codable, Sendable, Identifiable, Hashable {
         var used: Double?
         var remaining: Double?
         var resetsAt: String?
+        var startsAt: String?
+        var period: Int64?
         var limit: Double?
         var unit: String?
 
@@ -89,6 +91,20 @@ struct QuotaItemDTO: Codable, Sendable, Identifiable, Hashable {
                 return used * 100.0
             }
             return min(used, 100.0)
+        }
+
+        var periodLabel: String? {
+            guard let period, period > 0 else { return nil }
+            if period % 86400 == 0 {
+                return "\(period / 86400)d"
+            }
+            if period % 3600 == 0 {
+                return "\(period / 3600)h"
+            }
+            if period >= 60 {
+                return "\(period / 60)m"
+            }
+            return "\(period)s"
         }
     }
 }
@@ -253,6 +269,22 @@ struct UsageProviderSpeedDTO: Codable, Sendable, Identifiable, Hashable {
     }
 }
 
+struct UsageToolCallsDTO: Codable, Sendable, Identifiable, Hashable {
+    var server: String
+    var tool: String
+    var calls: Int
+    var failed: Int?
+    var last: String?
+    var perDay: Double?
+
+    var id: String { "\(server)|\(tool)" }
+
+    enum CodingKeys: String, CodingKey {
+        case server, tool, calls, failed, last
+        case perDay = "per_day"
+    }
+}
+
 struct UsageLedgerDTO: Codable, Sendable {
     var rows: [UsageLedgerRowDTO]?
     var total: Int?
@@ -273,6 +305,7 @@ struct UsageLedgerDTO: Codable, Sendable {
     var callerKeys: [UsageGroupDTO]?
     var speeds: [UsageModelSpeedDTO]?
     var providerSpeeds: [UsageProviderSpeedDTO]?
+    var tools: [UsageToolCallsDTO]?
 
     enum CodingKeys: String, CodingKey {
         case rows, total, offset, bucket, day, period
@@ -282,6 +315,7 @@ struct UsageLedgerDTO: Codable, Sendable {
         case cost, unpriced, agents, providers, accounts, callerKeys
         case speeds
         case providerSpeeds = "provider_speeds"
+        case tools
     }
 }
 

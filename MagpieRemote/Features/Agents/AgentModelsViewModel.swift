@@ -7,8 +7,12 @@ import Observation
 final class AgentModelsViewModel {
     var models: [AgentModelDTO] = []
     var ordered: [String] = []
+    var isOrdered = false
     var only = false
     var ownHidden = false
+    var joins = false
+    var leftOut: [AgentLeftOutProviderDTO] = []
+    var ownModels: [String] = []
     var isLoading = false
     var isSaving = false
     var errorMessage: String?
@@ -43,6 +47,29 @@ final class AgentModelsViewModel {
 
     func setOwnHidden(client: MagpieAPIClient, agentID: String, on: Bool) async {
         await post(client: client, agentID: agentID, body: ["ownHidden": on])
+    }
+
+    func setJoins(client: MagpieAPIClient, agentID: String, joins: Bool) async {
+        guard let data = try? JSONSerialization.data(withJSONObject: ["joins": joins]) else { return }
+        isSaving = true
+        errorMessage = nil
+        defer { isSaving = false }
+        do {
+            struct JoinsResult: Decodable { var joins: Bool? }
+            let resData = try await client.sendData(
+                Endpoint(path: "/api/agent-models/\(agentID)", method: .post, body: data),
+                timeout: 60
+            )
+            if let decoded = try? JSONDecoder().decode(JoinsResult.self, from: resData),
+               let next = decoded.joins {
+                self.joins = next
+            } else {
+                self.joins = joins
+            }
+            MagpieHaptics.light()
+        } catch {
+            errorMessage = (error as? APIError)?.errorDescription ?? error.localizedDescription
+        }
     }
 
     func setOrder(client: MagpieAPIClient, agentID: String, order: [String]) async {
@@ -109,7 +136,11 @@ final class AgentModelsViewModel {
     private func apply(_ res: AgentModelsResponseDTO) {
         models = res.models
         ordered = res.ordered
+        isOrdered = res.isOrdered
         only = res.only
         ownHidden = res.ownHidden
+        joins = res.joins
+        leftOut = res.left
+        ownModels = res.own
     }
 }

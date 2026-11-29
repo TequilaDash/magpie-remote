@@ -32,10 +32,31 @@ struct AgentDTO: Codable, Sendable, Identifiable, Hashable {
     var joined: Bool?
     /// Codex 的 ChatGPT 额度用尽、暂时以 magpie 为提供方。
     var appOut: JSONValue?
+    /// 当前列出/展示的模型数量统计及菜单上限。
+    var models: AgentModelCountDTO?
 
     struct DriftDTO: Codable, Sendable, Hashable {
         var field: String?
         var want: String?
         var got: String?
     }
+}
+
+/// Agent 列表行上的模型计数摘要（`modelCountJSON`）。
+struct AgentModelCountDTO: Codable, Sendable, Hashable {
+    var shown: Int?
+    var listed: Int?
+    var by: [AgentModelGroupCountDTO]?
+    var names: [String]?
+    /// Agent 应用模型菜单可容纳的最大条目数（如 Codex 100 / Antigravity 32，0 表示不限）。
+    var menu: Int?
+}
+
+struct AgentModelGroupCountDTO: Codable, Sendable, Hashable, Identifiable {
+    var name: String
+    var icon: String?
+    var icons: [String]?
+    var n: Int
+
+    var id: String { name }
 }

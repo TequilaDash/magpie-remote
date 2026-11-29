@@ -60,7 +60,7 @@ struct UsageView: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 10)
-                .padding(.bottom, 96)
+                .padding(.bottom, 24)
             }
             .magpiePageBackground()
             .navigationTitle(String(localized: "Usage"))
@@ -170,6 +170,7 @@ struct UsageView: View {
             }
             .task(id: loadKey) {
                 guard let client = app.client else { return }
+                viewModel.serverTimeZone = app.state?.settings?.timeZone ?? ""
                 await viewModel.reloadForTab(client: client)
                 if viewModel.tab == .requests {
                     viewModel.startTraffic(client: client)
@@ -525,11 +526,19 @@ struct UsageView: View {
                 VStack(spacing: 5) {
                     ForEach(Array(windows.enumerated()), id: \.offset) { _, win in
                         VStack(alignment: .leading, spacing: 3) {
-                            HStack {
+                            HStack(spacing: 4) {
                                 Text(win.name)
                                     .font(.system(size: 9))
                                     .foregroundStyle(MagpieTheme.textSecondary)
                                     .lineLimit(1)
+                                if let periodLabel = win.periodLabel {
+                                    Text(periodLabel)
+                                        .font(.system(size: 8, weight: .semibold, design: .monospaced))
+                                        .foregroundStyle(MagpieTheme.textMuted)
+                                        .padding(.horizontal, 4)
+                                        .padding(.vertical, 1)
+                                        .background(MagpieTheme.pill, in: Capsule())
+                                }
                                 Spacer()
                                 Text(String(format: "%.0f%%", win.percentUsed))
                                     .font(.system(size: 9, weight: .bold, design: .monospaced))
@@ -839,13 +848,75 @@ struct UsageView: View {
             // 3. 53 周日历用量热力图 (可折叠)
             heatmapCard
 
-            // 3.5 提供方与模型测速统计（upstream provider_speeds）
+            // 3.5 MCP 工具调用排行（当筛选 purpose=kind:mcp 时由服务端返回）
+            if let tools = viewModel.ledger?.tools, !tools.isEmpty {
+                mcpToolsCard(tools)
+            }
+
+            // 3.6 提供方与模型测速统计（upstream provider_speeds）
             if let speeds = viewModel.ledger?.providerSpeeds, !speeds.isEmpty {
                 providerSpeedsCard(speeds)
             }
 
             // 4. 账本流水请求列表
             ledgerList
+        }
+    }
+
+    private func mcpToolsCard(_ tools: [UsageToolCallsDTO]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            MagpieSectionLabel(
+                title: String(localized: "MCP 工具调用排行"),
+                detail: "\(tools.count)"
+            )
+            VStack(spacing: 0) {
+                ForEach(Array(tools.prefix(15).enumerated()), id: \.element.id) { index, item in
+                    HStack(spacing: 10) {
+                        Image(systemName: "wrench.and.screwdriver.fill")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(MagpieTheme.purple)
+                            .frame(width: 24, height: 24)
+                            .background(MagpieTheme.purple.opacity(0.14), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(item.tool)
+                                .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(MagpieTheme.textPrimary)
+                                .lineLimit(1)
+                            HStack(spacing: 5) {
+                                Text(item.server)
+                                if let failed = item.failed, failed > 0 {
+                                    Text(String(localized: "· \(failed) 失败"))
+                                        .foregroundStyle(MagpieTheme.red)
+                                }
+                            }
+                            .font(.caption2)
+                            .foregroundStyle(MagpieTheme.textMuted)
+                            .lineLimit(1)
+                        }
+
+                        Spacer(minLength: 4)
+
+                        VStack(alignment: .trailing, spacing: 2) {
+                            Text(String(localized: "\(item.calls) 次"))
+                                .font(.system(size: 11.5, weight: .bold, design: .monospaced))
+                                .foregroundStyle(MagpieTheme.textPrimary)
+                            if let perDay = item.perDay, perDay > 0 {
+                                Text(String(format: String(localized: "%.1f/天"), perDay))
+                                    .font(.system(size: 9.5, design: .monospaced))
+                                    .foregroundStyle(MagpieTheme.cyan)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+
+                    if index < min(tools.count, 15) - 1 {
+                        Divider().background(MagpieTheme.borderSubtle).padding(.leading, 46)
+                    }
+                }
+            }
+            .magpieCard(padding: 0)
         }
     }
 
@@ -1151,11 +1222,42 @@ struct UsageView: View {
                         )
                     }
 
+                    // 用途筛选
+                    Menu {
+                        ForEach(purposeOptions, id: \.0) { option in
+                            Button(option.1) {
+                                viewModel.ledgerPurpose = option.0
+                                applyFilters()
+                            }
+                        }
+                    } label: {
+                        filterMenuLabel(
+                            viewModel.ledgerPurpose.isEmpty
+                                ? String(localized: "用途")
+                                : (purposeOptions.first { $0.0 == viewModel.ledgerPurpose }?.1 ?? viewModel.ledgerPurpose),
+                            active: !viewModel.ledgerPurpose.isEmpty
+                        )
+                    }
+
                     Spacer(minLength: 0)
                 }
             }
             .scrollClipDisabled()
         }
+    }
+
+    private var purposeOptions: [(String, String)] {
+        [
+            ("", String(localized: "全部用途")),
+            ("unmarked", String(localized: "普通对话")),
+            ("kind:mcp", String(localized: "MCP 工具")),
+            ("kind:compact", String(localized: "上下文压缩")),
+            ("kind:routing", String(localized: "路由分类")),
+            ("kind:web_search", String(localized: "联网搜索")),
+            ("kind:vision", String(localized: "图像描述")),
+            ("kind:agent_summary", String(localized: "进度摘要")),
+            ("kind:auto_mode_check", String(localized: "自动模式检查"))
+        ]
     }
 
     private func filterChip(_ title: String, active: Bool, tint: Color, action: @escaping () -> Void) -> some View {
