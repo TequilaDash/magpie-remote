@@ -30,7 +30,7 @@ struct MoreView: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 14)
-                .padding(.bottom, 96)
+                .padding(.bottom, 24)
             }
             .magpiePageBackground()
             .navigationTitle(String(localized: "更多"))
