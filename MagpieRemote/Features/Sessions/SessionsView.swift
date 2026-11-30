@@ -38,11 +38,11 @@ struct SessionsView: View {
     }
 
     private var totalTokens: Int {
-        filteredSessions.reduce(0) { $0 + ($1.input ?? 0) + ($1.output ?? 0) }
+        filteredSessions.reduce(0) { $0 + $1.totalTokens }
     }
 
     private var totalCost: Double {
-        filteredSessions.reduce(0) { $0 + ($1.cost ?? 0) }
+        filteredSessions.reduce(0) { $0 + $1.effectiveCost }
     }
 
     var body: some View {
@@ -338,6 +338,15 @@ private struct SessionCard: View {
                 .font(.caption2.weight(.medium))
                 .foregroundStyle(MagpieTheme.green)
 
+                if session.subagentCount > 0 {
+                    HStack(spacing: 3) {
+                        Image(systemName: "person.2.wave.2")
+                        Text("\(session.subagentCount)")
+                    }
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(MagpieTheme.cyan)
+                }
+
                 Spacer()
 
                 Image(systemName: "chevron.right")
@@ -446,6 +455,15 @@ private struct SessionDetailView: View {
                         exportToServer(onlySaid: true)
                     } label: {
                         Label(String(localized: "导出纯对话到 Downloads"), systemImage: "doc.text")
+                    }
+
+                    if let resume = session.resume, !resume.isEmpty {
+                        Button {
+                            UIPasteboard.general.string = resume
+                            MagpieHaptics.success()
+                        } label: {
+                            Label(String(localized: "复制恢复命令"), systemImage: "terminal")
+                        }
                     }
 
                     if let carry = session.carry, !carry.isEmpty {

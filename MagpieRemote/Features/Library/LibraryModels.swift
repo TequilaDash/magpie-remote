@@ -2,11 +2,26 @@ import Foundation
 import Observation
 
 // MARK: - Library 数据
-/// `GET /api/library`（library.View 的核心字段）。
+/// `GET /api/library`（library.View 的核心与 0.1.5079+ 扩展字段）。
 struct LibraryDTO: Codable, Sendable {
     var agents: [LibraryAgentDTO]?
     var servers: [LibraryServerDTO]?
+    var foundServers: [LibraryFoundServerDTO]?
     var skills: [LibrarySkillDTO]?
+    var foundSkills: [LibraryFoundSkillDTO]?
+    var newFoundSkills: [String]?
+    var env: [LibraryEnvVarDTO]?
+    var envAgents: [LibraryEnvAgentDTO]?
+    var rules: [LibraryRuleDTO]?
+    var ruleAgents: [LibraryRuleAgentDTO]?
+    var commands: [LibraryCommandDTO]?
+    var commandAgents: [LibraryCommandAgentDTO]?
+    var subagents: [LibrarySubagentDTO]?
+    var subagentAgents: [LibrarySubagentAgentDTO]?
+    var subagentModels: [LibrarySubagentModelDTO]?
+    var hooks: [LibraryHookDTO]?
+    var hookAgents: [LibraryHookAgentDTO]?
+    var foundHooks: [LibraryFoundHookDTO]?
     var instructions: LibraryInstructionsDTO?
     var dir: String?
     var backups: String?
@@ -16,20 +31,42 @@ struct LibraryDTO: Codable, Sendable {
     var sharedSkills: Bool?
     var sharedDir: String?
     var mcpHub: Bool?
+    var hubAllTools: Bool?
+    var hubCode: Bool?
+    var hubNote: String?
     var skillRouter: Bool?
     var autoUpdateSkills: Bool?
     var partial: Bool?
 
     enum CodingKeys: String, CodingKey {
-        case agents, servers, skills, instructions, dir, backups, home, problems
-        case copySkills, sharedSkills, sharedDir, mcpHub, skillRouter, autoUpdateSkills, partial
+        case agents, servers, foundServers, skills, foundSkills, newFoundSkills
+        case env, envAgents, rules, ruleAgents, commands, commandAgents
+        case subagents, subagentAgents, subagentModels, hooks, hookAgents, foundHooks
+        case instructions, dir, backups, home, problems
+        case copySkills, sharedSkills, sharedDir
+        case mcpHub, hubAllTools, hubCode, hubNote, skillRouter, autoUpdateSkills, partial
     }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.agents = try? c.decodeIfPresent([LibraryAgentDTO].self, forKey: .agents)
         self.servers = try? c.decodeIfPresent([LibraryServerDTO].self, forKey: .servers)
+        self.foundServers = try? c.decodeIfPresent([LibraryFoundServerDTO].self, forKey: .foundServers)
         self.skills = try? c.decodeIfPresent([LibrarySkillDTO].self, forKey: .skills)
+        self.foundSkills = try? c.decodeIfPresent([LibraryFoundSkillDTO].self, forKey: .foundSkills)
+        self.newFoundSkills = try? c.decodeIfPresent([String].self, forKey: .newFoundSkills)
+        self.env = try? c.decodeIfPresent([LibraryEnvVarDTO].self, forKey: .env)
+        self.envAgents = try? c.decodeIfPresent([LibraryEnvAgentDTO].self, forKey: .envAgents)
+        self.rules = try? c.decodeIfPresent([LibraryRuleDTO].self, forKey: .rules)
+        self.ruleAgents = try? c.decodeIfPresent([LibraryRuleAgentDTO].self, forKey: .ruleAgents)
+        self.commands = try? c.decodeIfPresent([LibraryCommandDTO].self, forKey: .commands)
+        self.commandAgents = try? c.decodeIfPresent([LibraryCommandAgentDTO].self, forKey: .commandAgents)
+        self.subagents = try? c.decodeIfPresent([LibrarySubagentDTO].self, forKey: .subagents)
+        self.subagentAgents = try? c.decodeIfPresent([LibrarySubagentAgentDTO].self, forKey: .subagentAgents)
+        self.subagentModels = try? c.decodeIfPresent([LibrarySubagentModelDTO].self, forKey: .subagentModels)
+        self.hooks = try? c.decodeIfPresent([LibraryHookDTO].self, forKey: .hooks)
+        self.hookAgents = try? c.decodeIfPresent([LibraryHookAgentDTO].self, forKey: .hookAgents)
+        self.foundHooks = try? c.decodeIfPresent([LibraryFoundHookDTO].self, forKey: .foundHooks)
         self.instructions = try? c.decodeIfPresent(LibraryInstructionsDTO.self, forKey: .instructions)
         self.dir = try? c.decodeIfPresent(String.self, forKey: .dir)
         self.backups = try? c.decodeIfPresent(String.self, forKey: .backups)
@@ -39,6 +76,9 @@ struct LibraryDTO: Codable, Sendable {
         self.sharedSkills = try? c.decodeIfPresent(Bool.self, forKey: .sharedSkills)
         self.sharedDir = try? c.decodeIfPresent(String.self, forKey: .sharedDir)
         self.mcpHub = try? c.decodeIfPresent(Bool.self, forKey: .mcpHub)
+        self.hubAllTools = try? c.decodeIfPresent(Bool.self, forKey: .hubAllTools)
+        self.hubCode = try? c.decodeIfPresent(Bool.self, forKey: .hubCode)
+        self.hubNote = try? c.decodeIfPresent(String.self, forKey: .hubNote)
         self.skillRouter = try? c.decodeIfPresent(Bool.self, forKey: .skillRouter)
         self.autoUpdateSkills = try? c.decodeIfPresent(Bool.self, forKey: .autoUpdateSkills)
         self.partial = try? c.decodeIfPresent(Bool.self, forKey: .partial)
@@ -65,6 +105,9 @@ struct LibraryAgentDTO: Codable, Sendable, Identifiable, Hashable {
     var gone: Bool?
     var asleep: String?
     var unseen: Bool?
+    var noEnvRefs: Bool?
+    var noSSE: Bool?
+    var note: String?
 
     var displayName: String { name.isEmpty ? id : name }
 }
@@ -74,10 +117,16 @@ struct LibraryServerDTO: Codable, Sendable, Identifiable, Hashable {
     var transport: String
     var command: String?
     var args: [String]?
+    var env: [String: String]?
     var url: String?
+    var headers: [String: String]?
     var agents: [String]?
     var disabledTools: [String]?
     var hidden: Bool?
+    var off: Bool?
+    var local: Bool?
+    var startupTimeout: Int?
+    var callTimeout: Int?
     var note: String?
     var plugin: String?
     var icon: String?
@@ -89,8 +138,23 @@ struct LibraryServerDTO: Codable, Sendable, Identifiable, Hashable {
     var id: String { name }
 
     var isDirect: Bool { hub == "direct" }
-
+    var isPaused: Bool { off == true }
     var isRemote: Bool { transport == "http" || transport == "sse" }
+    var envCount: Int { env?.count ?? 0 }
+    var headerCount: Int { headers?.count ?? 0 }
+
+    /// 提取 `env` 或 `headers` 中引用的 `${VAR}` 环境变量名。
+    var referencedEnvNames: [String] {
+        let pool = Array((env ?? [:]).values) + Array((headers ?? [:]).values)
+        var found: Set<String> = []
+        let pattern = /\$\{([A-Za-z_][A-Za-z0-9_]*)\}/
+        for text in pool {
+            for match in text.matches(of: pattern) {
+                found.insert(String(match.1))
+            }
+        }
+        return found.sorted()
+    }
 
     var commandLine: String {
         if isRemote { return url ?? "" }
@@ -112,6 +176,8 @@ struct LibrarySkillDTO: Codable, Sendable, Identifiable, Hashable {
     var description: String
     var source: String?
     var kind: String?
+    var origin: String?
+    var router: String?
     var agents: [String]?
     var offHere: Bool?
     var note: String?
@@ -127,6 +193,33 @@ struct LibrarySkillDTO: Codable, Sendable, Identifiable, Hashable {
     var id: String { name }
 
     var isOff: Bool { offHere ?? false }
+    var isDirectRouter: Bool { router == "direct" }
+
+    enum CodingKeys: String, CodingKey {
+        case name, description, source, kind, origin, router, agents, offHere, note
+        case repo, bundle, missing, edited, gone, always, shared, behind
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.name = (try? c.decode(String.self, forKey: .name)) ?? ""
+        self.description = (try? c.decode(String.self, forKey: .description)) ?? ""
+        self.source = try? c.decodeIfPresent(String.self, forKey: .source)
+        self.kind = try? c.decodeIfPresent(String.self, forKey: .kind)
+        self.origin = try? c.decodeIfPresent(String.self, forKey: .origin)
+        self.router = try? c.decodeIfPresent(String.self, forKey: .router)
+        self.agents = try? c.decodeIfPresent([String].self, forKey: .agents)
+        self.offHere = try? c.decodeIfPresent(Bool.self, forKey: .offHere)
+        self.note = try? c.decodeIfPresent(String.self, forKey: .note)
+        self.repo = try? c.decodeIfPresent(String.self, forKey: .repo)
+        self.bundle = try? c.decodeIfPresent(String.self, forKey: .bundle)
+        self.missing = try? c.decodeIfPresent(Bool.self, forKey: .missing)
+        self.edited = try? c.decodeIfPresent(Bool.self, forKey: .edited)
+        self.gone = try? c.decodeIfPresent(String.self, forKey: .gone)
+        self.always = try? c.decodeIfPresent([String].self, forKey: .always)
+        self.shared = try? c.decodeIfPresent(String.self, forKey: .shared)
+        self.behind = try? c.decodeIfPresent([String].self, forKey: .behind)
+    }
 }
 
 struct LibraryInstructionsDTO: Codable, Sendable, Hashable {
@@ -301,6 +394,27 @@ final class LibraryViewModel {
     var lastAction: String?
     /// 每次读取成功后自增，供界面同步编辑草稿。
     var revision = 0
+
+    // MARK: - 共享指令草稿（跨分区切换保留未保存内容）
+    var instructionsDraft = ""
+    var instructionAgentsDraft: Set<String> = []
+    var instructionsPrimedRevision = -1
+    private var instructionsBaseShared = ""
+
+    func primeInstructionsIfNeeded() {
+        guard instructionsPrimedRevision != revision,
+              let instructions = library?.instructions else { return }
+        let serverShared = instructions.shared ?? ""
+        let hasUnsavedLocalEdit = instructionsPrimedRevision >= 0
+            && instructionsDraft != instructionsBaseShared
+            && serverShared == instructionsBaseShared
+        instructionsPrimedRevision = revision
+        instructionsBaseShared = serverShared
+        if !hasUnsavedLocalEdit {
+            instructionsDraft = serverShared
+        }
+        instructionAgentsDraft = Set((instructions.agents ?? []).filter { $0.on == true }.map(\.agent))
+    }
 
     func load(client: MagpieAPIClient) async {
         isLoading = true
@@ -503,47 +617,111 @@ final class LibraryViewModel {
 
     /// 开启或关闭 Skill Router（`POST /api/library/skills/router`）。
     func setSkillRouter(client: MagpieAPIClient, on: Bool) async {
-        _ = await perform(client: client, path: "/api/library/skills/router", body: ["On": on])
+        _ = await perform(client: client, path: "/api/library/skills/router", body: ["on": on])
+    }
+
+    /// 自动更新技能（`POST /api/library/skills/auto-update`）。
+    func setAutoUpdateSkills(client: MagpieAPIClient, on: Bool) async {
+        _ = await perform(client: client, path: "/api/library/skills/auto-update", body: ["on": on])
+    }
+
+    /// 单个技能走直连或通过 Skill Router 暴露（`POST /api/library/skills/router-direct`）。
+    func setSkillRouterDirect(client: MagpieAPIClient, name: String, direct: Bool) async {
+        _ = await perform(client: client, path: "/api/library/skills/router-direct", body: ["name": name, "on": direct])
+    }
+
+    /// 新建本地技能（`POST /api/library/skills/create`）。
+    func createSkill(
+        client: MagpieAPIClient,
+        name: String,
+        description: String,
+        agents: [String]
+    ) async -> Bool {
+        await perform(
+            client: client,
+            path: "/api/library/skills/create",
+            body: ["name": name, "description": description, "agents": agents]
+        )
+    }
+
+    /// 纳管外部发现的技能（`POST /api/library/skills/import-all`）。
+    func importFoundSkills(client: MagpieAPIClient, names: [String]) async -> Bool {
+        await perform(client: client, path: "/api/library/skills/import-all", body: ["names": names])
     }
 
     /// 开启或关闭 MCP Router（`POST /api/library/servers/hub`）。
     func setMCPHub(client: MagpieAPIClient, on: Bool) async {
-        _ = await perform(client: client, path: "/api/library/servers/hub", body: ["On": on])
+        _ = await perform(client: client, path: "/api/library/servers/hub", body: ["on": on])
     }
 
     /// MCP Router 工具暴露方式（`POST /api/library/servers/hub-tools`：false = 按需加载，true = 全部暴露）。
     func setHubAllTools(client: MagpieAPIClient, allTools: Bool) async {
-        _ = await perform(client: client, path: "/api/library/servers/hub-tools", body: ["On": allTools])
+        _ = await perform(client: client, path: "/api/library/servers/hub-tools", body: ["on": allTools])
     }
 
     /// MCP Router 的 `run_code` 代码模式（`POST /api/library/servers/hub-code`）。
     func setHubCode(client: MagpieAPIClient, on: Bool) async {
-        _ = await perform(client: client, path: "/api/library/servers/hub-code", body: ["On": on])
+        _ = await perform(client: client, path: "/api/library/servers/hub-code", body: ["on": on])
     }
 
     func setSkillAgents(client: MagpieAPIClient, name: String, agents: [String]) async {
-        await perform(client: client, path: "/api/library/skills/agents", body: ["Name": name, "Agents": agents])
+        await perform(client: client, path: "/api/library/skills/agents", body: ["name": name, "agents": agents])
     }
 
     func setServerAgents(client: MagpieAPIClient, name: String, agents: [String]) async {
-        await perform(client: client, path: "/api/library/servers/agents", body: ["Name": name, "Agents": agents])
+        await perform(client: client, path: "/api/library/servers/agents", body: ["name": name, "agents": agents])
     }
 
     /// 单条 MCP 服务器走 MCP Router 或保持 Agent 直连（`POST /api/library/servers/router`）。
     func setServerRouter(client: MagpieAPIClient, name: String, on: Bool) async {
-        await perform(client: client, path: "/api/library/servers/router", body: ["Name": name, "On": on])
+        await perform(client: client, path: "/api/library/servers/router", body: ["name": name, "on": on])
+    }
+
+    /// 启停单条 MCP 服务器（`POST /api/library/servers/on`）。
+    func setServerOn(client: MagpieAPIClient, name: String, on: Bool) async {
+        await perform(client: client, path: "/api/library/servers/on", body: ["name": name, "on": on])
+    }
+
+    func importFoundServer(client: MagpieAPIClient, name: String) async -> Bool {
+        await perform(client: client, path: "/api/library/servers/import", body: ["name": name])
+    }
+
+    func removeFoundServer(client: MagpieAPIClient, name: String) async -> Bool {
+        await perform(client: client, path: "/api/library/servers/remove-found", body: ["name": name])
+    }
+
+    func checkMCPServers(
+        client: MagpieAPIClient,
+        names: [String],
+        fresh: Bool = true
+    ) async -> [String: LibraryMCPServerStatusDTO] {
+        struct Body: Encodable {
+            let names: [String]
+            let fresh: Bool
+        }
+        do {
+            let env: LibraryMCPCheckEnvelopeDTO = try await client.send(
+                .post("/api/library/mcp/check", body: Body(names: names, fresh: fresh)),
+                as: LibraryMCPCheckEnvelopeDTO.self,
+                timeout: 45
+            )
+            return env.servers ?? [:]
+        } catch {
+            errorMessage = (error as? APIError)?.errorDescription ?? error.localizedDescription
+            return [:]
+        }
     }
 
     func setSkillHere(client: MagpieAPIClient, name: String, on: Bool) async {
-        await perform(client: client, path: "/api/library/skills/here", body: ["Name": name, "On": on])
+        await perform(client: client, path: "/api/library/skills/here", body: ["name": name, "on": on])
     }
 
     func removeSkill(client: MagpieAPIClient, name: String) async {
-        await perform(client: client, path: "/api/library/skills/remove", body: ["Name": name])
+        await perform(client: client, path: "/api/library/skills/remove", body: ["name": name])
     }
 
     func removeServer(client: MagpieAPIClient, name: String) async {
-        await perform(client: client, path: "/api/library/servers/remove", body: ["Name": name])
+        await perform(client: client, path: "/api/library/servers/remove", body: ["name": name])
     }
 
     func saveServer(
@@ -553,7 +731,10 @@ final class LibraryViewModel {
         transport: String,
         command: String,
         args: [String],
+        env: [String: String] = [:],
         url: String,
+        headers: [String: String] = [:],
+        note: String = "",
         agents: [String]
     ) async -> Bool {
         var server: [String: Any] = [
@@ -561,17 +742,296 @@ final class LibraryViewModel {
             "transport": transport,
             "agents": agents
         ]
+        let trimmedNote = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmedNote.isEmpty {
+            server["note"] = trimmedNote
+        }
         if transport == "stdio" {
             server["command"] = command
             server["args"] = args
+            server["env"] = env
         } else {
             server["url"] = url
+            server["headers"] = headers
         }
         return await perform(
             client: client,
             path: "/api/library/servers/save",
-            body: ["Old": old, "Server": server]
+            body: ["old": old, "server": server]
         )
+    }
+
+    // MARK: - 共享环境变量 (`env` / `envAgents`)
+
+    /// 兼容旧版未返回 `envAgents` 时平滑回退到当前可用且未声明不支持的 Agent。
+    var resolvedEnvAgents: [LibraryEnvAgentDTO] {
+        if let list = library?.envAgents, !list.isEmpty {
+            return list
+        }
+        return activeAgents
+            .filter { $0.noEnvRefs != true }
+            .map { LibraryEnvAgentDTO(id: $0.id, file: nil, no: nil, wsl: nil) }
+    }
+
+    func saveEnv(
+        client: MagpieAPIClient,
+        old: String,
+        name: String,
+        value: String,
+        agents: [String]
+    ) async -> Bool {
+        let env: [String: Any] = [
+            "name": name,
+            "value": value,
+            "agents": agents
+        ]
+        return await perform(
+            client: client,
+            path: "/api/library/env/save",
+            body: ["old": old, "env": env]
+        )
+    }
+
+    func setEnvAgents(client: MagpieAPIClient, name: String, agents: [String]) async -> Bool {
+        await perform(
+            client: client,
+            path: "/api/library/env/agents",
+            body: ["name": name, "agents": agents]
+        )
+    }
+
+    func removeEnv(client: MagpieAPIClient, name: String) async -> Bool {
+        await perform(
+            client: client,
+            path: "/api/library/env/remove",
+            body: ["name": name]
+        )
+    }
+
+    // MARK: - 共享规则 (`rules`)
+
+    func saveRule(
+        client: MagpieAPIClient,
+        old: String,
+        name: String,
+        paths: [String],
+        body: String,
+        agents: [String]
+    ) async -> Bool {
+        let rule: [String: Any] = [
+            "name": name,
+            "paths": paths,
+            "body": body,
+            "agents": agents
+        ]
+        return await perform(
+            client: client,
+            path: "/api/library/rules/save",
+            body: ["old": old, "rule": rule]
+        )
+    }
+
+    func setRuleAgents(client: MagpieAPIClient, name: String, agents: [String]) async -> Bool {
+        await perform(
+            client: client,
+            path: "/api/library/rules/agents",
+            body: ["name": name, "agents": agents]
+        )
+    }
+
+    func removeRule(client: MagpieAPIClient, name: String) async -> Bool {
+        await perform(client: client, path: "/api/library/rules/remove", body: ["name": name])
+    }
+
+    // MARK: - 共享斜杠命令 (`commands`)
+
+    func saveCommand(
+        client: MagpieAPIClient,
+        old: String,
+        name: String,
+        description: String,
+        prompt: String,
+        agents: [String]
+    ) async -> Bool {
+        var cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        while cleanName.hasPrefix("/") { cleanName.removeFirst() }
+        let command: [String: Any] = [
+            "name": cleanName,
+            "description": description.trimmingCharacters(in: .whitespacesAndNewlines),
+            "prompt": prompt,
+            "agents": agents
+        ]
+        return await perform(
+            client: client,
+            path: "/api/library/commands/save",
+            body: ["old": old, "command": command]
+        )
+    }
+
+    func setCommandAgents(client: MagpieAPIClient, name: String, agents: [String]) async -> Bool {
+        await perform(
+            client: client,
+            path: "/api/library/commands/agents",
+            body: ["name": name, "agents": agents]
+        )
+    }
+
+    func removeCommand(client: MagpieAPIClient, name: String) async -> Bool {
+        await perform(client: client, path: "/api/library/commands/remove", body: ["name": name])
+    }
+
+    func probeCommands(client: MagpieAPIClient) async -> [LibraryCommandCandidateDTO] {
+        errorMessage = nil
+        do {
+            struct EmptyBody: Encodable {}
+            let res: LibraryCommandProbeDTO = try await client.send(
+                .post("/api/library/commands/probe", body: EmptyBody()),
+                as: LibraryCommandProbeDTO.self
+            )
+            return res.candidates
+        } catch {
+            errorMessage = (error as? APIError)?.errorDescription ?? error.localizedDescription
+            return []
+        }
+    }
+
+    func importCommands(client: MagpieAPIClient, paths: [String]) async -> Bool {
+        await perform(client: client, path: "/api/library/commands/import", body: ["paths": paths])
+    }
+
+    // MARK: - 自定义子代理 (`subagents`)
+
+    func saveSubagent(
+        client: MagpieAPIClient,
+        old: String,
+        name: String,
+        description: String,
+        prompt: String,
+        model: String,
+        effort: String,
+        skills: [String],
+        mcp: [String],
+        agents: [String],
+        shape: String,
+        frontText: String?,
+        file: String
+    ) async -> Bool {
+        var subagent: [String: Any] = [
+            "name": name,
+            "description": description.trimmingCharacters(in: .whitespacesAndNewlines),
+            "prompt": prompt,
+            "model": model,
+            "effort": effort,
+            "skills": skills,
+            "mcp": mcp,
+            "agents": agents
+        ]
+        if !shape.isEmpty { subagent["shape"] = shape }
+        if !file.isEmpty { subagent["file"] = file }
+
+        var req: [String: Any] = ["old": old, "subagent": subagent]
+        if let frontText {
+            req["frontText"] = frontText
+        }
+        return await perform(client: client, path: "/api/library/subagents/save", body: req)
+    }
+
+    func setSubagentAgents(client: MagpieAPIClient, name: String, agents: [String]) async -> Bool {
+        await perform(
+            client: client,
+            path: "/api/library/subagents/agents",
+            body: ["name": name, "agents": agents]
+        )
+    }
+
+    func setAllSubagentsForAgent(client: MagpieAPIClient, agentID: String, on: Bool) async -> Bool {
+        await perform(
+            client: client,
+            path: "/api/library/subagents/agents-all",
+            body: ["agents": [agentID], "on": on]
+        )
+    }
+
+    func removeSubagent(client: MagpieAPIClient, name: String) async -> Bool {
+        await perform(client: client, path: "/api/library/subagents/remove", body: ["name": name])
+    }
+
+    func probeSubagents(client: MagpieAPIClient, source: String) async -> [LibrarySubagentCandidateDTO] {
+        errorMessage = nil
+        do {
+            struct Body: Encodable { let source: String }
+            let res: LibrarySubagentProbeDTO = try await client.send(
+                .post("/api/library/subagents/probe", body: Body(source: source)),
+                as: LibrarySubagentProbeDTO.self,
+                timeout: 90
+            )
+            return res.candidates
+        } catch {
+            errorMessage = (error as? APIError)?.errorDescription ?? error.localizedDescription
+            return []
+        }
+    }
+
+    func importSubagents(
+        client: MagpieAPIClient,
+        source: String,
+        paths: [String],
+        agents: [String]
+    ) async -> Bool {
+        await perform(
+            client: client,
+            path: "/api/library/subagents/import",
+            body: ["source": source, "paths": paths, "agents": agents]
+        )
+    }
+
+    // MARK: - Hooks (`hooks` / `foundHooks`)
+
+    func saveHook(
+        client: MagpieAPIClient,
+        old: String,
+        name: String,
+        description: String,
+        event: String,
+        matcher: String,
+        command: String,
+        timeout: Int,
+        agents: [String]
+    ) async -> Bool {
+        let hook: [String: Any] = [
+            "name": name.trimmingCharacters(in: .whitespacesAndNewlines),
+            "description": description.trimmingCharacters(in: .whitespacesAndNewlines),
+            "event": event,
+            "matcher": matcher,
+            "command": command,
+            "timeout": timeout,
+            "agents": agents
+        ]
+        return await perform(
+            client: client,
+            path: "/api/library/hooks/save",
+            body: ["old": old, "hook": hook]
+        )
+    }
+
+    func setHookAgents(client: MagpieAPIClient, name: String, agents: [String]) async -> Bool {
+        await perform(
+            client: client,
+            path: "/api/library/hooks/agents",
+            body: ["name": name, "agents": agents]
+        )
+    }
+
+    func removeHook(client: MagpieAPIClient, name: String) async -> Bool {
+        await perform(client: client, path: "/api/library/hooks/remove", body: ["name": name])
+    }
+
+    func importFoundHooks(client: MagpieAPIClient, keys: [String]) async -> Bool {
+        await perform(client: client, path: "/api/library/hooks/import", body: ["names": keys])
+    }
+
+    func removeFoundHooks(client: MagpieAPIClient, keys: [String]) async -> Bool {
+        await perform(client: client, path: "/api/library/hooks/remove-found", body: ["names": keys])
     }
 
     /// 保存共享指令与每个 Agent 的启用状态。
@@ -594,8 +1054,18 @@ final class LibraryViewModel {
         errorMessage = nil
         defer { isWorking = false }
         do {
-            _ = try await client.sendData(Endpoint(path: path, method: .post, body: data))
-            await refresh(client: client)
+            let resData = try await client.sendData(
+                Endpoint(path: path, method: .post, body: data),
+                timeout: 90
+            )
+            if !resData.isEmpty,
+               let updated = try? JSONDecoder().decode(LibraryDTO.self, from: resData),
+               updated.agents != nil || updated.skills != nil || updated.servers != nil || updated.env != nil {
+                library = updated
+                revision += 1
+            } else {
+                await refresh(client: client)
+            }
             MagpieHaptics.success()
             return true
         } catch {

@@ -11,7 +11,9 @@ struct ModelPickerView: View {
     @State private var searchText = ""
 
     private var agent: AgentDTO? { app.state?.agents.first { $0.id == agentID } }
-    private var field: FieldDTO? { agent?.fields.first { $0.key == fieldKey } }
+    private var field: FieldDTO? {
+        agent?.fields.first { $0.key == fieldKey } ?? agent?.own?.first { $0.key == fieldKey }
+    }
     private nonisolated static let effortOrder = ["off", "none", "minimal", "low", "medium", "high", "xhigh", "max"]
 
     private var isEffortField: Bool {

@@ -7,10 +7,6 @@ struct LibraryPiSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(String(localized: "扩展与包：Pi 每次启动时加载。开关即时保存；包可在各 Pi 间复制。"))
-                .font(.caption)
-                .foregroundStyle(MagpieTheme.textSecondary)
-
             if viewModel.isLoading && viewModel.piView == nil {
                 ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
             } else if let pis = viewModel.piView?.pis, !pis.isEmpty {
@@ -237,10 +233,6 @@ struct LibraryBiliSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(String(localized: "billion-context 把 Agent 较早的对话折叠成摘要，让长会话保持在模型窗口内。给 Agent 打开时，magpie 会运行它自己的安装器。"))
-                .font(.caption)
-                .foregroundStyle(MagpieTheme.textSecondary)
-
             if viewModel.isLoading && viewModel.bili == nil {
                 ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
             } else if let bili = viewModel.bili {
@@ -251,13 +243,27 @@ struct LibraryBiliSection: View {
                             Text("billion-context")
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(MagpieTheme.textPrimary)
-                            if let version = bili.version, !version.isEmpty {
-                                MagpieStatusChip(text: "v\(version)", color: MagpieTheme.accent)
+                            HStack(spacing: 5) {
+                                if let version = bili.version, !version.isEmpty {
+                                    MagpieStatusChip(text: "v\(version)", color: MagpieTheme.accent)
+                                }
+                                if bili.hasUpdate, let latest = bili.latest {
+                                    MagpieStatusChip(text: String(localized: "v\(latest) 可升级"), color: MagpieTheme.amber)
+                                }
                             }
                         }
                         Spacer()
 
-                        if let path = bili.path, !path.isEmpty {
+                        if bili.hasUpdate {
+                            Button(String(localized: "升级")) {
+                                guard let client = app.client else { return }
+                                Task { await viewModel.updateBili(client: client) }
+                            }
+                            .font(.caption.weight(.semibold))
+                            .buttonStyle(.plain)
+                            .foregroundStyle(MagpieTheme.accent)
+                            .disabled(viewModel.isWorking)
+                        } else if let path = bili.path, !path.isEmpty {
                             Text(path)
                                 .font(.system(size: 9.5, design: .monospaced))
                                 .foregroundStyle(MagpieTheme.textMuted)
@@ -414,10 +420,6 @@ struct LibraryRTKSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(String(localized: "RTK 是 agents 的模型路由：哪些 Agent 接入了它，以及版本与 PATH。"))
-                .font(.caption)
-                .foregroundStyle(MagpieTheme.textSecondary)
-
             if let rtk = viewModel.rtk {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: 10) {
@@ -427,17 +429,26 @@ struct LibraryRTKSection: View {
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(MagpieTheme.textPrimary)
                             HStack(spacing: 5) {
-                                if let version = rtk.version {
+                                if let version = rtk.version, !version.isEmpty {
                                     MagpieStatusChip(text: "v\(version)", color: MagpieTheme.accent)
                                 }
-                                if let latest = rtk.latest, latest != rtk.version {
+                                if let latest = rtk.latest, !latest.isEmpty, latest != rtk.version {
                                     MagpieStatusChip(text: String(localized: "v\(latest) 可升级"), color: MagpieTheme.amber)
                                 }
                             }
                         }
                         Spacer()
 
-                        if let upgrade = rtk.upgrade, !upgrade.isEmpty {
+                        if rtk.path == nil {
+                            Button(String(localized: "安装 RTK")) {
+                                guard let client = app.client else { return }
+                                Task { await viewModel.installRTK(client: client) }
+                            }
+                            .font(.caption.weight(.semibold))
+                            .buttonStyle(.plain)
+                            .foregroundStyle(MagpieTheme.accent)
+                            .disabled(viewModel.isWorking)
+                        } else if let upgrade = rtk.upgrade, !upgrade.isEmpty {
                             Button(String(localized: "升级")) {
                                 guard let client = app.client else { return }
                                 Task { await viewModel.upgradeRTK(client: client) }
@@ -445,6 +456,7 @@ struct LibraryRTKSection: View {
                             .font(.caption.weight(.semibold))
                             .buttonStyle(.plain)
                             .foregroundStyle(MagpieTheme.accent)
+                            .disabled(viewModel.isWorking)
                         }
 
                         if rtk.offPath == true {
@@ -477,8 +489,8 @@ struct LibraryRTKSection: View {
                     if let agents = rtk.agents, !agents.isEmpty {
                         ForEach(agents) { agent in
                             HStack(spacing: 10) {
-                                MagpieIconView(icon: agent.agent, name: agent.agent, size: 22, cornerRadius: 5)
-                                Text(agent.agent)
+                                MagpieIconView(icon: agent.displayIcon, name: agent.displayName, size: 22, cornerRadius: 5)
+                                Text(agent.displayName)
                                     .font(.subheadline.weight(.medium))
                                     .foregroundStyle(MagpieTheme.textPrimary)
                                 Spacer()
@@ -491,6 +503,7 @@ struct LibraryRTKSection: View {
                                 ))
                                 .labelsHidden()
                                 .tint(MagpieTheme.green)
+                                .disabled(rtk.path == nil)
                             }
                             .padding(.horizontal, 14)
                             .padding(.vertical, 9)
@@ -500,7 +513,7 @@ struct LibraryRTKSection: View {
                             )
                         }
                     } else {
-                        Text(String(localized: "没有 Agent 接入 RTK。"))
+                        Text(String(localized: "暂无支持 RTK 的 Agent"))
                             .font(.caption2)
                             .foregroundStyle(MagpieTheme.textMuted)
                             .padding(14)

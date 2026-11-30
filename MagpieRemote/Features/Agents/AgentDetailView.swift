@@ -19,9 +19,7 @@ struct AgentDetailView: View {
                     // MARK: - Agent 头部概要卡片
                     headerCard(agent)
 
-                    NavigationLink {
-                        AgentModelsView(agentID: agentID)
-                    } label: {
+                    NavigationLink(value: AgentModelsRoute(agentID: agentID)) {
                         HStack(spacing: 12) {
                             ZStack {
                                 RoundedRectangle(cornerRadius: 9, style: .continuous)
@@ -36,14 +34,10 @@ struct AgentDetailView: View {
                                 Text(String(localized: "模型列表"))
                                     .font(.subheadline.weight(.medium))
                                     .foregroundStyle(MagpieTheme.textPrimary)
-                                Text(String(localized: "选择这个 Agent 能看到哪些模型、顺序与自带模型"))
-                                    .font(.caption2)
-                                    .foregroundStyle(MagpieTheme.textMuted)
-                                    .fixedSize(horizontal: false, vertical: true)
                                 if let mc = agent.models,
                                    let menu = mc.menu, menu > 0,
                                    let shown = mc.shown, shown > menu {
-                                    Text(String(localized: "当前显示 \(shown) 个模型，但该应用菜单最多仅显示前 \(menu) 个"))
+                                    Text(String(localized: "当前显示 \(shown) 个模型，菜单上限前 \(menu) 个"))
                                         .font(.caption2.weight(.medium))
                                         .foregroundStyle(MagpieTheme.amber)
                                         .fixedSize(horizontal: false, vertical: true)
@@ -74,41 +68,53 @@ struct AgentDetailView: View {
                         .magpieCard(padding: 12)
                     }
 
+                    AgentRuntimeSwitchesCard(
+                        agent: agent,
+                        actionVM: actionVM,
+                        onMessage: { actionMessage = $0 }
+                    )
+
                     // MARK: - 字段列表卡片
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text(String(localized: "配置字段"))
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(MagpieTheme.textMuted)
+                    if !agent.fields.isEmpty {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text(String(localized: "配置字段"))
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(MagpieTheme.textMuted)
 
-                        VStack(spacing: 0) {
-                            ForEach(Array(agent.fields.enumerated()), id: \.element.id) { index, field in
-                                NavigationLink(value: PickerRoute(agentID: agentID, fieldKey: field.key)) {
-                                    fieldRow(field)
-                                }
-                                .buttonStyle(.plain)
+                            VStack(spacing: 0) {
+                                ForEach(Array(agent.fields.enumerated()), id: \.element.id) { index, field in
+                                    AgentPluginSettingRow(
+                                        agentID: agentID,
+                                        field: field,
+                                        actionVM: actionVM,
+                                        onMessage: { actionMessage = $0 }
+                                    )
 
-                                if index < agent.fields.count - 1 {
-                                    Divider()
-                                        .background(MagpieTheme.borderSubtle)
+                                    if index < agent.fields.count - 1 {
+                                        Divider()
+                                            .background(MagpieTheme.borderSubtle)
+                                    }
                                 }
                             }
+                            .magpieCard(padding: 0)
                         }
-                        .magpieCard(padding: 0)
                     }
 
                     // MARK: - 高级设置（用户自己的字段）
                     if let own = agent.own, !own.isEmpty {
-                        VStack(alignment: .leading, spacing: 12) {
+                        VStack(alignment: .leading, spacing: 10) {
                             Text(String(localized: "高级设置"))
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(MagpieTheme.textMuted)
 
                             VStack(spacing: 0) {
                                 ForEach(Array(own.enumerated()), id: \.element.id) { index, field in
-                                    NavigationLink(value: PickerRoute(agentID: agentID, fieldKey: field.key)) {
-                                        fieldRow(field)
-                                    }
-                                    .buttonStyle(.plain)
+                                    AgentPluginSettingRow(
+                                        agentID: agentID,
+                                        field: field,
+                                        actionVM: actionVM,
+                                        onMessage: { actionMessage = $0 }
+                                    )
 
                                     if index < own.count - 1 {
                                         Divider()
@@ -119,6 +125,9 @@ struct AgentDetailView: View {
                             .magpieCard(padding: 0)
                         }
                     }
+
+                    // MARK: - Agent 环境变量管理
+                    AgentEnvSectionView(agentID: agentID)
 
                     if agent.cliMissing == true {
                         HStack(spacing: 8) {

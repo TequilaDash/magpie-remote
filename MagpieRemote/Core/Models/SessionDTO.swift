@@ -4,14 +4,29 @@ import Foundation
 struct SessionDTO: Codable, Sendable, Identifiable, Hashable {
     var id: String
     var agent: String
-    var name: String?
-    var title: String?
-    var cost: Double?
-    var input: Int?
-    var output: Int?
-    var last: String?
+    var name: String? = nil
+    var icon: String? = nil
+    var title: String? = nil
+    var cwd: String? = nil
+    var resume: String? = nil
+    var cost: Double? = nil
+    var input: Int? = nil
+    var output: Int? = nil
+    var cacheRead: Int? = nil
+    var cacheWrite: Int? = nil
+    var last: String? = nil
     /// 官方 Carry：这段会话可以转换成的其他 Agent 会话。
-    var carry: [SessionCarryDTO]?
+    var carry: [SessionCarryDTO]? = nil
+    /// 子代理列表及包含全部子代理在内的完整用量汇总（`whole`）。
+    var subagents: [SessionSubagentItemDTO]? = nil
+    var whole: SessionWholeDTO? = nil
+
+    enum CodingKeys: String, CodingKey {
+        case id, agent, name, icon, title, cwd, resume, cost, input, output
+        case cacheRead = "cache_read"
+        case cacheWrite = "cache_write"
+        case last, carry, subagents, whole
+    }
 
     var displayTitle: String {
         if let title, !title.isEmpty { return title }
@@ -22,15 +37,64 @@ struct SessionDTO: Codable, Sendable, Identifiable, Hashable {
         name ?? agent
     }
 
+    var effectiveCost: Double {
+        whole?.cost ?? cost ?? 0
+    }
+
+    var totalTokens: Int {
+        if let whole {
+            return (whole.input ?? 0)
+                + (whole.output ?? 0)
+                + (whole.cacheRead ?? 0)
+                + (whole.cacheWrite ?? 0)
+        }
+        return (input ?? 0) + (output ?? 0) + (cacheRead ?? 0) + (cacheWrite ?? 0)
+    }
+
+    var subagentCount: Int {
+        whole?.subagents ?? subagents?.count ?? 0
+    }
+
     var formattedCost: String {
-        guard let cost, cost > 0 else { return "$0.00" }
-        return String(format: "$%.4f", cost)
+        let c = effectiveCost
+        guard c > 0 else { return "$0.00" }
+        return String(format: "$%.4f", c)
     }
 
     var formattedTokens: String {
-        let total = (input ?? 0) + (output ?? 0)
-        return UsageDTO.formatTokens(total)
+        UsageDTO.formatTokens(totalTokens)
     }
+}
+
+struct SessionSubagentItemDTO: Codable, Sendable, Identifiable, Hashable {
+    var id: String
+    var title: String?
+    var kind: String?
+}
+
+struct SessionWholeDTO: Codable, Sendable, Hashable {
+    var input: Int?
+    var output: Int?
+    var cacheRead: Int?
+    var cacheWrite: Int?
+    var cost: Double?
+    var subagents: Int?
+    var models: [SessionModelUsageDTO]?
+
+    enum CodingKeys: String, CodingKey {
+        case input, output
+        case cacheRead = "cache_read"
+        case cacheWrite = "cache_write"
+        case cost, subagents, models
+    }
+}
+
+struct SessionModelUsageDTO: Codable, Sendable, Hashable {
+    var model: String
+    var input: Int?
+    var output: Int?
+    var cost: Double?
+    var priced: Bool?
 }
 
 /// 会话可以转成的其他 Agent（sessions.Session.Carry）。

@@ -38,6 +38,7 @@ struct SettingsDTO: Codable, Sendable, Hashable {
     var redactModelDir: String?
     var redactWordsAnyCase: Bool?
     var hideRequestText: Bool?
+    var agentTelemetryOff: Bool?
 
     // 专属优化与状态
     var claudeCacheEnabled: Bool?
@@ -178,6 +179,7 @@ struct SettingsDTO: Codable, Sendable, Hashable {
         self.inUncached = try? container.decodeIfPresent(Bool.self, forKey: .inUncached)
         self.timeZone = try? container.decodeIfPresent(String.self, forKey: .timeZone)
         self.hideRequestText = try? container.decodeIfPresent(Bool.self, forKey: .hideRequestText)
+        self.agentTelemetryOff = try? container.decodeIfPresent(Bool.self, forKey: .agentTelemetryOff)
         self.claudeWaysOut = try? container.decodeIfPresent([String].self, forKey: .claudeWaysOut)
         self.codexResetDaysLeast = try? container.decodeIfPresent(Int.self, forKey: .codexResetDaysLeast)
         self.codexResetDaysMost = try? container.decodeIfPresent(Int.self, forKey: .codexResetDaysMost)
@@ -240,7 +242,7 @@ struct SettingsDTO: Codable, Sendable, Hashable {
         case dayStart, quotaLeft, chineseUnits, contrast, inUncached, timeZone
         case lan, lanKeyId, gatewayConversations, proxyNow, proxySource, proxies
         case redact, redactPersonal, redactModel
-        case redactShape, redactModelName, redactModelDir, redactWordsAnyCase, hideRequestText
+        case redactShape, redactModelName, redactModelDir, redactWordsAnyCase, hideRequestText, agentTelemetryOff
         case claudeCacheEnabled = "claudeCache"
         case claudeAttributionOff = "claudeAttribution"
         case claudeAttributionRaw
@@ -357,6 +359,7 @@ extension SettingsDTO {
         case "chineseUnits": return chineseUnits
         case "inUncached": return inUncached
         case "hideRequestText": return hideRequestText
+        case "agentTelemetryOff": return agentTelemetryOff
         case "claudeCache": return claudeCacheEnabled
         case "claudeAttribution": return claudeAttributionOff.map { !$0 }
         case "claudeNoExtraUsage": return claudeNoExtraUsage

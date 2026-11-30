@@ -1677,12 +1677,7 @@ struct ProviderDetailView: View {
             VStack(spacing: 0) {
                 DisclosureGroup(isExpanded: $showingRequestAdvanced) {
                     VStack(alignment: .leading, spacing: 12) {
-                        textEditorBlock(
-                            title: String(localized: "请求头"),
-                            hint: String(localized: "每行一条，例如 X-Custom: value"),
-                            text: $headersDraft,
-                            minHeight: 80
-                        )
+                        ProviderMaskedHeadersEditor(headersText: $headersDraft)
 
                         textEditorBlock(
                             title: String(localized: "Extra body (JSON)"),

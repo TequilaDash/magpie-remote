@@ -114,6 +114,53 @@ final class AgentsViewModel {
         await stateAction(client: client, path: "/api/agents/disconnect-offline/\(id)")
     }
 
+    /// 切换单个 Agent 的遥测开关（`POST /api/agents/telemetry/{id}`）。
+    func setTelemetry(
+        client: MagpieAPIClient,
+        app: AppModel,
+        agentID: String,
+        off: Bool
+    ) async -> Bool {
+        isSaving = true
+        saveError = nil
+        defer { isSaving = false }
+        do {
+            struct Body: Encodable { let off: Bool }
+            let newState: StateDTO = try await client.send(
+                .post("/api/agents/telemetry/\(agentID)", body: Body(off: off)),
+                as: StateDTO.self
+            )
+            app.apply(newState)
+            return true
+        } catch {
+            saveError = (error as? APIError)?.errorDescription ?? error.localizedDescription
+            return false
+        }
+    }
+
+    /// 切换 Claude Desktop 独立应用隔离模式（`POST /api/settings/desktop-isolated`）。
+    func setDesktopIsolated(
+        client: MagpieAPIClient,
+        app: AppModel,
+        on: Bool
+    ) async -> Bool {
+        isSaving = true
+        saveError = nil
+        defer { isSaving = false }
+        do {
+            struct Body: Encodable { let on: Bool }
+            let newState: StateDTO = try await client.send(
+                .post("/api/settings/desktop-isolated", body: Body(on: on)),
+                as: StateDTO.self
+            )
+            app.apply(newState)
+            return true
+        } catch {
+            saveError = (error as? APIError)?.errorDescription ?? error.localizedDescription
+            return false
+        }
+    }
+
     private func stateAction(client: MagpieAPIClient, path: String) async -> Bool {
         do {
             _ = try await client.sendData(Endpoint.post(path))

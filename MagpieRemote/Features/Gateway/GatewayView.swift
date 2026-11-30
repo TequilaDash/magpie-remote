@@ -227,6 +227,21 @@ struct GatewayView: View {
 
                 Spacer()
 
+                if viewModel.gateway?.running == true {
+                    Button {
+                        guard let client = app.client else { return }
+                        let nextPaused = !(viewModel.gateway?.paused == true)
+                        Task { _ = await viewModel.setGatewayPaused(client: client, paused: nextPaused) }
+                    } label: {
+                        Image(systemName: viewModel.gateway?.paused == true ? "play.circle.fill" : "pause.circle")
+                            .font(.system(size: 18))
+                            .foregroundStyle(viewModel.gateway?.paused == true ? MagpieTheme.green : MagpieTheme.textMuted)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(viewModel.isOperating)
+                    .accessibilityLabel(viewModel.gateway?.paused == true ? String(localized: "恢复网关") : String(localized: "暂停网关"))
+                }
+
                 Button {
                     copy(gatewayBase)
                 } label: {

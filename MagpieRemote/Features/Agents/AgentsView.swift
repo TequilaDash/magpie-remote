@@ -16,12 +16,14 @@ struct AgentsView: View {
     @State private var renameProfileText = ""
     @State private var showingAgentOrder = false
     @State private var showingServers = false
+    @State private var navPath = NavigationPath()
+    @State private var didPushInitialAgent = false
 
     private var agents: [AgentDTO] { app.state?.agents ?? [] }
     private var profiles: [ProfileDTO] { app.state?.profiles ?? [] }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $navPath) {
             ScrollView {
                 VStack(spacing: 16) {
                     if let error = actionError {
@@ -99,6 +101,9 @@ struct AgentsView: View {
                 AgentDetailView(agentID: route.id)
                     .navigationTransition(.zoom(sourceID: route.id, in: zoomNamespace))
             }
+            .navigationDestination(for: AgentModelsRoute.self) { route in
+                AgentModelsView(agentID: route.agentID)
+            }
             .navigationDestination(for: PickerRoute.self) { route in
                 ModelPickerView(agentID: route.agentID, fieldKey: route.fieldKey)
             }
@@ -109,6 +114,25 @@ struct AgentsView: View {
                 }
             }
             .task {
+                #if DEBUG || targetEnvironment(simulator)
+                if !didPushInitialAgent,
+                   let id = ProcessInfo.processInfo.environment["MAGPIE_DEV_AGENT_ID"],
+                   !id.isEmpty {
+                    didPushInitialAgent = true
+                    try? await Task.sleep(for: .milliseconds(450))
+                    var tx = Transaction()
+                    tx.disablesAnimations = true
+                    withTransaction(tx) {
+                        var path = NavigationPath()
+                        path.append(AgentRoute(id: id))
+                        if let pickerField = ProcessInfo.processInfo.environment["MAGPIE_DEV_PICKER_FIELD"],
+                           !pickerField.isEmpty {
+                            path.append(PickerRoute(agentID: id, fieldKey: pickerField))
+                        }
+                        navPath = path
+                    }
+                }
+                #endif
                 if viewModel.quotas.isEmpty, let client = app.client {
                     await viewModel.loadPanels(client: client)
                 }

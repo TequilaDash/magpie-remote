@@ -1066,6 +1066,23 @@ private struct SettingsPrivacySectionView: View {
                 tint: MagpieTheme.amber,
                 isOn: SettingsBindings.bool(from: settings, key: "hideRequestText", fallback: false, onSet: onUpdateBool)
             )
+            SettingsRowDividerView()
+            SettingsToggleRowView(
+                title: String(localized: "关闭全部 Agent 遥测"),
+                subtitle: String(localized: "统一为所有已检测及后续新增的 Agent 写入关闭遥测配置"),
+                icon: "antenna.radiowaves.left.and.right.slash",
+                tint: MagpieTheme.green,
+                isOn: Binding(
+                    get: { settings?.agentTelemetryOff ?? false },
+                    set: { off in
+                        guard let client = app.client else { return }
+                        Task {
+                            await viewModel.setAgentTelemetryOff(client: client, off: off)
+                            await app.refresh()
+                        }
+                    }
+                )
+            )
             if let modelDir = settings?.redactModelDir, !modelDir.isEmpty {
                 SettingsRowDividerView()
                 SettingsCopyRowView(

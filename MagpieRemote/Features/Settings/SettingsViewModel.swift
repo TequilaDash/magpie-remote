@@ -414,6 +414,23 @@ final class SettingsViewModel {
         }
     }
 
+    /// 全局关闭所有 Agent 遥测（`POST /api/settings/agent-telemetry`）。
+    func setAgentTelemetryOff(client: MagpieAPIClient, off: Bool) async {
+        isSaving = true
+        errorMessage = nil
+        defer { isSaving = false }
+        do {
+            struct Body: Encodable { let off: Bool }
+            let data = try await client.sendData(
+                try Endpoint.post("/api/settings/agent-telemetry", body: Body(off: off))
+            )
+            try applySettingsResponse(data)
+            MagpieHaptics.success()
+        } catch {
+            errorMessage = (error as? APIError)?.errorDescription ?? error.localizedDescription
+        }
+    }
+
     func update<V: Encodable & Sendable>(client: MagpieAPIClient, key: String, value: V) async {
         isSaving = true
         errorMessage = nil

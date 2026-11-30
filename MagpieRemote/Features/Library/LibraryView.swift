@@ -1,16 +1,19 @@
 import SwiftUI
+import UIKit
 
-/// Library（扩展库）页：读取真实的 `/api/library`，管理共享技能、MCP 服务器与指令。
-/// 与官方 Web UI 的 Library 页面结构一致，并采用原生 Apple 交互。
+/// Library（扩展库）页：管理共享技能、MCP 服务、环境变量、规则、命令、子代理、Hooks、指令、记忆与作品。
+/// 所有分区与弹层拆分为独立轻量结构体，严格控制在真机 1MB 主线程栈安全预算内。
 struct LibraryView: View {
     @Environment(AppModel.self) private var app
     @State private var viewModel = LibraryViewModel()
     @State private var piRTK = PiRTKViewModel()
     @State private var tab: LibraryTab = LibraryView.initialTab
+    @State private var searchText = ""
+    @State private var modals = LibraryModalState()
 
-    /// DEBUG 联调：`MAGPIE_DEV_LIB_TAB=memory` 直接打开某个 Library 分区。
+    /// 联调支持：`MAGPIE_DEV_LIB_TAB=env` 等直接打开指定分区。
     private static var initialTab: LibraryTab {
-        #if DEBUG
+        #if DEBUG || targetEnvironment(simulator)
         if let raw = ProcessInfo.processInfo.environment["MAGPIE_DEV_LIB_TAB"],
            let value = LibraryTab(rawValue: raw) {
             return value
@@ -18,19 +21,15 @@ struct LibraryView: View {
         #endif
         return .skills
     }
-    @State private var searchText = ""
-    @State private var selectedSkill: LibrarySkillDTO?
-    @State private var selectedServer: LibraryServerDTO?
-    @State private var showingAddServer = false
-    @State private var showingMarket = false
-    @State private var sharedDraft = ""
-    @State private var instructionAgents: Set<String> = []
-    @State private var primedRevision = -1
-    @State private var showingDiscardConfirm = false
 
     enum LibraryTab: String, CaseIterable, Identifiable {
         case skills
         case servers
+        case env
+        case rules
+        case commands
+        case subagents
+        case hooks
         case instructions
         case memory
         case artifacts
@@ -43,7 +42,12 @@ struct LibraryView: View {
         var title: String {
             switch self {
             case .skills: return String(localized: "技能")
-            case .servers: return String(localized: "MCP 服务")
+            case .servers: return String(localized: "MCP")
+            case .env: return String(localized: "环境变量")
+            case .rules: return String(localized: "规则")
+            case .commands: return String(localized: "命令")
+            case .subagents: return String(localized: "子代理")
+            case .hooks: return "Hooks"
             case .instructions: return String(localized: "指令")
             case .memory: return String(localized: "记忆")
             case .artifacts: return String(localized: "作品")
@@ -57,6 +61,11 @@ struct LibraryView: View {
             switch self {
             case .skills: return "sparkles"
             case .servers: return "server.rack"
+            case .env: return "key.horizontal"
+            case .rules: return "checklist"
+            case .commands: return "slash.circle"
+            case .subagents: return "person.2.wave.2"
+            case .hooks: return "bolt.horizontal"
             case .instructions: return "text.alignleft"
             case .memory: return "brain"
             case .artifacts: return "doc.richtext"
@@ -67,230 +76,238 @@ struct LibraryView: View {
         }
     }
 
-    private var library: LibraryDTO? { viewModel.library }
-    private var skills: [LibrarySkillDTO] { library?.skills ?? [] }
-    private var servers: [LibraryServerDTO] { library?.servers ?? [] }
-    private var agents: [LibraryAgentDTO] { viewModel.activeAgents }
-
-    private var filteredSkills: [LibrarySkillDTO] {
-        guard !searchText.isEmpty else { return skills }
-        let q = searchText.lowercased()
-        return skills.filter {
-            $0.name.lowercased().contains(q)
-                || $0.description.lowercased().contains(q)
-                || ($0.note?.lowercased().contains(q) ?? false)
+    var body: some View {
+        MagpieNavigationContainer {
+            LibraryPageContent(
+                viewModel: viewModel,
+                piRTK: piRTK,
+                tab: $tab,
+                searchText: $searchText,
+                modals: $modals
+            )
+            .modifier(
+                LibraryPresentationsModifier(
+                    viewModel: viewModel,
+                    tab: tab,
+                    modals: $modals
+                )
+            )
         }
     }
+}
 
-    private var filteredServers: [LibraryServerDTO] {
-        guard !searchText.isEmpty else { return servers }
-        let q = searchText.lowercased()
-        return servers.filter {
-            $0.name.lowercased().contains(q)
-                || $0.commandLine.lowercased().contains(q)
-                || ($0.note?.lowercased().contains(q) ?? false)
-        }
-    }
+struct LibraryModalState {
+    var selectedSkill: LibrarySkillDTO?
+    var selectedServer: LibraryServerDTO?
+    var editingServer: LibraryServerEditTarget?
+    var showingCreateSkill = false
+    var showingMarket = false
+}
 
-    private var instructions: LibraryInstructionsDTO? { library?.instructions }
+struct LibraryServerEditTarget: Identifiable {
+    let id = UUID()
+    let existing: LibraryServerDTO?
+}
 
-    private var instructionAgentList: [LibraryInstructionsAgentDTO] {
-        instructions?.agents ?? []
-    }
+// MARK: - 主体滚动容器
+
+struct LibraryPageContent: View {
+    @Environment(AppModel.self) private var app
+    var viewModel: LibraryViewModel
+    var piRTK: PiRTKViewModel
+    @Binding var tab: LibraryView.LibraryTab
+    @Binding var searchText: String
+    @Binding var modals: LibraryModalState
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(spacing: 16) {
-                    summaryBar
-                    tabBar
+        ScrollView {
+            VStack(spacing: 14) {
+                LibrarySummaryBar(viewModel: viewModel)
+                LibraryTabStrip(viewModel: viewModel, piRTK: piRTK, tab: $tab)
 
-                    if let error = viewModel.errorMessage {
-                        errorBanner(error)
-                    }
-
-                    switch tab {
-                    case .skills:
-                        skillsSection
-                    case .servers:
-                        serversSection
-                    case .instructions:
-                        instructionsSection
-                    case .memory:
-                        MemorySection()
-                    case .artifacts:
-                        ArtifactsSection()
-                    case .pi:
-                        LibraryPiSection()
-                            .environment(piRTK)
-                    case .rtk:
-                        LibraryRTKSection()
-                            .environment(piRTK)
-                    case .bili:
-                        LibraryBiliSection()
-                            .environment(piRTK)
-                    }
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 14)
-                .padding(.bottom, 24)
-            }
-            .magpiePageBackground()
-            .navigationTitle(String(localized: "Library"))
-            .navigationBarTitleDisplayMode(.large)
-            .toolbarBackground(.ultraThinMaterial, for: .navigationBar)
-            .searchable(text: $searchText, prompt: String(localized: "搜索技能或 MCP 服务…"))
-            .toolbar {
-                ToolbarItem(placement: .primaryAction) {
-                    Button {
-                        if let client = app.client {
-                            Task { await viewModel.sync(client: client) }
-                        }
-                    } label: {
-                        if viewModel.isWorking {
-                            ProgressView().controlSize(.small)
-                        } else {
-                            Image(systemName: "arrow.triangle.2.circlepath")
-                        }
-                    }
-                    .disabled(viewModel.isWorking)
-                    .accessibilityLabel(String(localized: "同步到全部 Agent"))
+                if let error = viewModel.errorMessage {
+                    LibraryErrorBanner(message: error)
                 }
 
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        Button {
-                            if let client = app.client {
-                                Task { await viewModel.load(client: client) }
-                            }
-                        } label: {
-                            Label(String(localized: "重新读取库"), systemImage: "arrow.clockwise")
-                        }
-
-                        if tab == .servers {
-                            Button {
-                                showingAddServer = true
-                            } label: {
-                                Label(String(localized: "添加 MCP 服务器"), systemImage: "plus")
-                            }
-                        }
-
-                        if tab == .skills {
-                            Divider()
-                            Button {
-                                if let client = app.client {
-                                    Task { await viewModel.checkSkills(client: client) }
-                                }
-                            } label: {
-                                Label(String(localized: "检查技能更新"), systemImage: "arrow.triangle.2.circlepath")
-                            }
-                            Button {
-                                if let client = app.client {
-                                    Task { await viewModel.updateAllSkills(client: client) }
-                                }
-                            } label: {
-                                Label(String(localized: "更新全部技能"), systemImage: "arrow.down.circle")
-                            }
-                        }
-
-                        if tab != .instructions {
-                            Divider()
-                            Button {
-                                showingMarket = true
-                            } label: {
-                                Label(String(localized: "浏览 Library 市场…"), systemImage: "storefront")
-                            }
-                        }
-                    } label: {
-                        Image(systemName: "ellipsis.circle")
-                    }
-                }
-            }
-            .refreshable {
-                if let client = app.client { await viewModel.load(client: client) }
-            }
-            .task {
-                if let client = app.client, viewModel.library == nil {
-                    await viewModel.load(client: client)
-                }
-            }
-            .onChange(of: viewModel.revision) {
-                primeInstructionsIfNeeded()
-            }
-            .onAppear {
-                primeInstructionsIfNeeded()
-            }
-            .sheet(item: $selectedSkill) { skill in
-                LibrarySkillDetailSheet(
-                    skill: skill,
-                    agents: agents,
-                    displayName: { viewModel.agentName($0) },
-                    displayIcon: { viewModel.agentIcon($0) },
-                    onSaveAgents: { names in
-                        guard let client = app.client else { return }
-                        await viewModel.setSkillAgents(client: client, name: skill.name, agents: names)
-                    },
-                    onToggleHere: { on in
-                        guard let client = app.client else { return }
-                        await viewModel.setSkillHere(client: client, name: skill.name, on: on)
-                    },
-                    onRemove: {
-                        guard let client = app.client else { return false }
-                        await viewModel.removeSkill(client: client, name: skill.name)
-                        return true
-                    }
+                LibraryActiveSectionView(
+                    tab: tab,
+                    viewModel: viewModel,
+                    piRTK: piRTK,
+                    searchText: searchText,
+                    modals: $modals
                 )
             }
-            .sheet(item: $selectedServer) { server in
-                LibraryServerDetailSheet(
-                    server: server,
-                    agents: agents,
-                    mcpHubEnabled: library?.mcpHub == true,
-                    displayName: { viewModel.agentName($0) },
-                    displayIcon: { viewModel.agentIcon($0) },
-                    onSaveAgents: { names in
-                        guard let client = app.client else { return }
-                        await viewModel.setServerAgents(client: client, name: server.name, agents: names)
-                    },
-                    onToggleRouter: { on in
-                        guard let client = app.client else { return }
-                        await viewModel.setServerRouter(client: client, name: server.name, on: on)
-                    },
-                    onRemove: {
-                        guard let client = app.client else { return false }
-                        await viewModel.removeServer(client: client, name: server.name)
-                        return true
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
+            .padding(.bottom, 24)
+        }
+        .magpiePageBackground()
+        .navigationTitle(String(localized: "Library"))
+        .navigationBarTitleDisplayMode(.large)
+        .toolbarBackground(.ultraThinMaterial, for: .navigationBar)
+        .searchable(
+            text: $searchText,
+            placement: .navigationBarDrawer(displayMode: .always),
+            prompt: String(localized: "搜索当前分区…")
+        )
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    if let client = app.client {
+                        Task { await viewModel.sync(client: client) }
                     }
+                } label: {
+                    if viewModel.isWorking {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Image(systemName: "arrow.triangle.2.circlepath")
+                    }
+                }
+                .disabled(viewModel.isWorking)
+                .accessibilityLabel(String(localized: "同步到全部 Agent"))
+            }
+
+            ToolbarItem(placement: .topBarTrailing) {
+                LibraryToolbarMenu(
+                    viewModel: viewModel,
+                    tab: tab,
+                    modals: $modals
                 )
             }
-            .sheet(isPresented: $showingAddServer) {
-                LibraryAddServerSheet(agents: agents) { name, transport, command, args, url, assigned in
-                    guard let client = app.client else { return false }
-                    return await viewModel.saveServer(
-                        client: client,
-                        old: "",
-                        name: name,
-                        transport: transport,
-                        command: command,
-                        args: args,
-                        url: url,
-                        agents: assigned
-                    )
-                }
-            }
-            .sheet(isPresented: $showingMarket) {
-                LibraryMarketSheet(initialKind: tab == .servers ? "servers" : "skills")
-                    .environment(viewModel)
+        }
+        .refreshable {
+            if let client = app.client { await viewModel.load(client: client) }
+        }
+        .task {
+            if let client = app.client, viewModel.library == nil {
+                await viewModel.load(client: client)
             }
         }
     }
+}
 
-    // MARK: - 概览信息栏
-    private var summaryBar: some View {
+private struct LibraryToolbarMenu: View {
+    @Environment(AppModel.self) private var app
+    var viewModel: LibraryViewModel
+    let tab: LibraryView.LibraryTab
+    @Binding var modals: LibraryModalState
+
+    var body: some View {
+        Menu {
+            Button {
+                if let client = app.client {
+                    Task { await viewModel.load(client: client) }
+                }
+            } label: {
+                Label(String(localized: "刷新"), systemImage: "arrow.clockwise")
+            }
+
+            if tab == .servers {
+                Button {
+                    modals.editingServer = LibraryServerEditTarget(existing: nil)
+                } label: {
+                    Label(String(localized: "添加 MCP 服务"), systemImage: "plus")
+                }
+            }
+
+            if tab == .skills {
+                Button {
+                    modals.showingCreateSkill = true
+                } label: {
+                    Label(String(localized: "新建技能"), systemImage: "plus")
+                }
+                Divider()
+                Button {
+                    if let client = app.client {
+                        Task { await viewModel.checkSkills(client: client) }
+                    }
+                } label: {
+                    Label(String(localized: "检查技能更新"), systemImage: "arrow.triangle.2.circlepath")
+                }
+                Button {
+                    if let client = app.client {
+                        Task { await viewModel.updateAllSkills(client: client) }
+                    }
+                } label: {
+                    Label(String(localized: "更新全部技能"), systemImage: "arrow.down.circle")
+                }
+            }
+
+            Divider()
+            Button {
+                modals.showingMarket = true
+            } label: {
+                Label(String(localized: "浏览市场…"), systemImage: "storefront")
+            }
+        } label: {
+            Image(systemName: "ellipsis.circle")
+        }
+    }
+}
+
+private struct LibraryActiveSectionView: View {
+    let tab: LibraryView.LibraryTab
+    var viewModel: LibraryViewModel
+    var piRTK: PiRTKViewModel
+    let searchText: String
+    @Binding var modals: LibraryModalState
+
+    var body: some View {
+        switch tab {
+        case .skills:
+            LibrarySkillsSection(
+                viewModel: viewModel,
+                searchText: searchText,
+                onSelectSkill: { modals.selectedSkill = $0 },
+                onCreateSkill: { modals.showingCreateSkill = true }
+            )
+        case .servers:
+            LibraryServersSection(
+                viewModel: viewModel,
+                searchText: searchText,
+                onSelectServer: { modals.selectedServer = $0 },
+                onAddServer: { modals.editingServer = LibraryServerEditTarget(existing: nil) }
+            )
+        case .env:
+            LibraryEnvSection(viewModel: viewModel, searchText: searchText)
+        case .rules:
+            LibraryRulesSection(viewModel: viewModel, searchText: searchText)
+        case .commands:
+            LibraryCommandsSection(viewModel: viewModel, searchText: searchText)
+        case .subagents:
+            LibrarySubagentsSection(viewModel: viewModel, searchText: searchText)
+        case .hooks:
+            LibraryHooksSection(viewModel: viewModel, searchText: searchText)
+        case .instructions:
+            LibraryInstructionsSection(viewModel: viewModel)
+        case .memory:
+            MemorySection()
+        case .artifacts:
+            ArtifactsSection()
+        case .pi:
+            LibraryPiSection().environment(piRTK)
+        case .rtk:
+            LibraryRTKSection().environment(piRTK)
+        case .bili:
+            LibraryBiliSection().environment(piRTK)
+        }
+    }
+}
+
+// MARK: - 顶部概览与横向分区条
+
+private struct LibrarySummaryBar: View {
+    var viewModel: LibraryViewModel
+
+    private var skillCount: Int { viewModel.library?.skills?.count ?? 0 }
+    private var serverCount: Int { viewModel.library?.servers?.count ?? 0 }
+    private var envCount: Int { viewModel.library?.env?.count ?? 0 }
+
+    var body: some View {
         HStack(spacing: 8) {
-            statChip("\(skills.count)", String(localized: "技能"), icon: "sparkles")
-            statChip("\(servers.count)", String(localized: "MCP"), icon: "server.rack")
-            statChip("\(instructionAgentList.filter { $0.on == true }.count)", String(localized: "指令"), icon: "text.alignleft")
+            statChip("\(skillCount)", String(localized: "技能"), icon: "sparkles")
+            statChip("\(serverCount)", "MCP", icon: "server.rack")
+            statChip("\(envCount)", String(localized: "变量"), icon: "key.horizontal")
 
             Spacer()
 
@@ -323,12 +340,17 @@ struct LibraryView: View {
         .foregroundStyle(MagpieTheme.textSecondary)
         .clipShape(Capsule())
     }
+}
 
-    // MARK: - Tab
-    private var tabBar: some View {
+private struct LibraryTabStrip: View {
+    var viewModel: LibraryViewModel
+    var piRTK: PiRTKViewModel
+    @Binding var tab: LibraryView.LibraryTab
+
+    var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                ForEach(LibraryTab.allCases) { item in
+                ForEach(LibraryView.LibraryTab.allCases) { item in
                     Button {
                         withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
                             tab = item
@@ -340,8 +362,8 @@ struct LibraryView: View {
                                 .font(.system(size: 11, weight: .semibold))
                             Text(item.title)
                                 .font(.system(size: 13, weight: .semibold))
-                            if let count = count(for: item) {
-                                Text("\(count)")
+                            if let cnt = count(for: item) {
+                                Text("\(cnt)")
                                     .font(.system(size: 9, weight: .bold, design: .rounded))
                                     .padding(.horizontal, 5)
                                     .padding(.vertical, 2)
@@ -367,81 +389,312 @@ struct LibraryView: View {
         .scrollClipDisabled()
     }
 
-    private func count(for tab: LibraryTab) -> Int? {
-        switch tab {
-        case .skills: return skills.count
-        case .servers: return servers.count
-        case .instructions: return instructionAgentList.count
-        case .memory: return nil
-        case .artifacts: return nil
+    private func count(for item: LibraryView.LibraryTab) -> Int? {
+        let lib = viewModel.library
+        switch item {
+        case .skills: return lib?.skills?.count
+        case .servers: return lib?.servers?.count
+        case .env: return lib?.env?.count
+        case .rules: return lib?.rules?.count
+        case .commands: return lib?.commands?.count
+        case .subagents: return lib?.subagents?.count
+        case .hooks: return lib?.hooks?.count
+        case .instructions: return lib?.instructions?.agents?.count
+        case .memory, .artifacts: return nil
         case .pi: return piRTK.piView?.pis.count
         case .rtk: return piRTK.rtk?.agents?.count
         case .bili: return piRTK.bili?.agents?.count
         }
     }
+}
 
-    // MARK: - 技能
-    private var skillsSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            // Skill Router 顶栏（对齐 upstream dea4c2a5）
-            HStack(spacing: 12) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .fill(MagpieTheme.purple.opacity(0.14))
-                        .frame(width: 34, height: 34)
-                    Image(systemName: "arrow.triangle.branch")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(MagpieTheme.purple)
+private struct LibraryErrorBanner: View {
+    let message: String
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill")
+            Text(message).multilineTextAlignment(.leading)
+            Spacer(minLength: 0)
+        }
+        .font(.caption)
+        .foregroundStyle(MagpieTheme.red)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .magpieCard(padding: 12)
+    }
+}
+
+// MARK: - 弹窗挂载修饰符
+
+private struct LibraryPresentationsModifier: ViewModifier {
+    @Environment(AppModel.self) private var app
+    var viewModel: LibraryViewModel
+    let tab: LibraryView.LibraryTab
+    @Binding var modals: LibraryModalState
+
+    private var agents: [LibraryAgentDTO] { viewModel.activeAgents }
+    private var envVarNames: [String] { (viewModel.library?.env ?? []).map(\.name).sorted() }
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(item: $modals.selectedSkill) { skill in
+                LibrarySkillDetailSheet(
+                    skill: skill,
+                    agents: agents,
+                    skillRouterEnabled: viewModel.library?.skillRouter == true,
+                    onSaveAgents: { names in
+                        guard let client = app.client else { return }
+                        await viewModel.setSkillAgents(client: client, name: skill.name, agents: names)
+                    },
+                    onToggleHere: { on in
+                        guard let client = app.client else { return }
+                        await viewModel.setSkillHere(client: client, name: skill.name, on: on)
+                    },
+                    onToggleDirectRouter: { direct in
+                        guard let client = app.client else { return }
+                        await viewModel.setSkillRouterDirect(client: client, name: skill.name, direct: direct)
+                    },
+                    onRemove: {
+                        guard let client = app.client else { return false }
+                        await viewModel.removeSkill(client: client, name: skill.name)
+                        return true
+                    }
+                )
+            }
+            .sheet(item: $modals.selectedServer) { server in
+                let latestServer = viewModel.library?.servers?.first(where: { $0.name == server.name }) ?? server
+                LibraryServerDetailSheet(
+                    server: latestServer,
+                    agents: agents,
+                    mcpHubEnabled: viewModel.library?.mcpHub == true,
+                    onEdit: {
+                        modals.selectedServer = nil
+                        Task { @MainActor in
+                            try? await Task.sleep(for: .milliseconds(220))
+                            modals.editingServer = LibraryServerEditTarget(existing: latestServer)
+                        }
+                    },
+                    onCheck: {
+                        guard let client = app.client else { return nil }
+                        let res = await viewModel.checkMCPServers(client: client, names: [latestServer.name], fresh: true)
+                        return res[latestServer.name]
+                    },
+                    onToggleOn: { on in
+                        guard let client = app.client else { return }
+                        await viewModel.setServerOn(client: client, name: latestServer.name, on: on)
+                    },
+                    onSaveAgents: { names in
+                        guard let client = app.client else { return }
+                        await viewModel.setServerAgents(client: client, name: latestServer.name, agents: names)
+                    },
+                    onToggleRouter: { on in
+                        guard let client = app.client else { return }
+                        await viewModel.setServerRouter(client: client, name: latestServer.name, on: on)
+                    },
+                    onRemove: {
+                        guard let client = app.client else { return false }
+                        await viewModel.removeServer(client: client, name: latestServer.name)
+                        return true
+                    }
+                )
+            }
+            .sheet(item: $modals.editingServer) { target in
+                LibraryServerEditorSheet(
+                    existing: target.existing,
+                    agents: agents,
+                    availableEnvNames: envVarNames
+                ) { old, name, transport, command, args, env, url, headers, note, assigned in
+                    guard let client = app.client else { return (false, String(localized: "未连接")) }
+                    let ok = await viewModel.saveServer(
+                        client: client,
+                        old: old,
+                        name: name,
+                        transport: transport,
+                        command: command,
+                        args: args,
+                        env: env,
+                        url: url,
+                        headers: headers,
+                        note: note,
+                        agents: assigned
+                    )
+                    return (ok, viewModel.errorMessage)
                 }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(String(localized: "Skill Router"))
+            }
+            .sheet(isPresented: $modals.showingCreateSkill) {
+                LibraryCreateSkillSheet(agents: agents) { name, desc, assigned in
+                    guard let client = app.client else { return (false, String(localized: "未连接")) }
+                    let ok = await viewModel.createSkill(
+                        client: client,
+                        name: name,
+                        description: desc,
+                        agents: assigned
+                    )
+                    return (ok, viewModel.errorMessage)
+                }
+            }
+            .sheet(isPresented: $modals.showingMarket) {
+                LibraryMarketSheet(initialKind: tab == .servers ? "servers" : "skills")
+                    .environment(viewModel)
+            }
+    }
+}
+
+// MARK: - 技能分区
+
+struct LibrarySkillsSection: View {
+    @Environment(AppModel.self) private var app
+    var viewModel: LibraryViewModel
+    let searchText: String
+    let onSelectSkill: (LibrarySkillDTO) -> Void
+    let onCreateSkill: () -> Void
+
+    private var skills: [LibrarySkillDTO] { viewModel.library?.skills ?? [] }
+    private var foundSkills: [LibraryFoundSkillDTO] { viewModel.library?.foundSkills ?? [] }
+
+    private var filteredSkills: [LibrarySkillDTO] {
+        guard !searchText.isEmpty else { return skills }
+        let q = searchText.lowercased()
+        return skills.filter {
+            $0.name.lowercased().contains(q)
+                || $0.description.lowercased().contains(q)
+                || ($0.note?.lowercased().contains(q) ?? false)
+        }
+    }
+
+    private var filteredFoundSkills: [LibraryFoundSkillDTO] {
+        guard !searchText.isEmpty else { return foundSkills }
+        let q = searchText.lowercased()
+        return foundSkills.filter {
+            $0.name.lowercased().contains(q)
+                || ($0.description?.lowercased().contains(q) ?? false)
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(spacing: 10) {
+                HStack(spacing: 12) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                            .fill(MagpieTheme.purple.opacity(0.14))
+                            .frame(width: 32, height: 32)
+                        Image(systemName: "arrow.triangle.branch")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(MagpieTheme.purple)
+                    }
+                    Text("Skill Router")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(MagpieTheme.textPrimary)
-                    Text(String(localized: "按需向 Agent 路由技能，节省上下文"))
-                        .font(.caption2)
-                        .foregroundStyle(MagpieTheme.textMuted)
+                    Spacer(minLength: 8)
+                    Toggle("", isOn: Binding(
+                        get: { viewModel.library?.skillRouter ?? false },
+                        set: { on in
+                            guard let client = app.client else { return }
+                            Task { await viewModel.setSkillRouter(client: client, on: on) }
+                        }
+                    ))
+                    .labelsHidden()
+                    .tint(MagpieTheme.green)
+                    .disabled(viewModel.isWorking)
                 }
-                Spacer(minLength: 8)
-                Toggle("", isOn: Binding(
-                    get: { library?.skillRouter ?? false },
-                    set: { on in
-                        guard let client = app.client else { return }
-                        Task { await viewModel.setSkillRouter(client: client, on: on) }
-                    }
-                ))
-                .labelsHidden()
-                .tint(MagpieTheme.green)
-                .disabled(viewModel.isWorking)
+
+                Divider().background(MagpieTheme.borderSubtle)
+
+                HStack {
+                    Text(String(localized: "自动更新技能"))
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(MagpieTheme.textPrimary)
+                    Spacer(minLength: 8)
+                    Toggle("", isOn: Binding(
+                        get: { viewModel.library?.autoUpdateSkills ?? false },
+                        set: { on in
+                            guard let client = app.client else { return }
+                            Task { await viewModel.setAutoUpdateSkills(client: client, on: on) }
+                        }
+                    ))
+                    .labelsHidden()
+                    .tint(MagpieTheme.green)
+                    .disabled(viewModel.isWorking)
+                }
             }
             .magpieCard(padding: 12)
 
-            MagpieSectionLabel(
-                title: String(localized: "技能"),
-                detail: String(localized: "点击查看并分配 Agent")
-            )
+            HStack {
+                MagpieSectionLabel(title: String(localized: "技能"), detail: "\(filteredSkills.count)")
+                Spacer()
+                Button(action: onCreateSkill) {
+                    Label(String(localized: "新建"), systemImage: "plus")
+                        .font(.caption.weight(.semibold))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(MagpieTheme.accent)
+            }
 
             if filteredSkills.isEmpty {
-                emptyState(
+                LibraryCompactEmptyCard(
                     icon: "sparkles",
-                    title: String(localized: "还没有技能"),
-                    subtitle: String(localized: "在 Web 端安装技能后，会在这里统一管理并同步给所有 Agent。")
+                    title: searchText.isEmpty ? String(localized: "暂无技能") : String(localized: "无匹配技能"),
+                    actionTitle: searchText.isEmpty ? String(localized: "新建技能") : nil,
+                    onAction: onCreateSkill
                 )
             } else {
                 LazyVStack(spacing: 10) {
                     ForEach(filteredSkills) { skill in
                         Button {
-                            selectedSkill = skill
+                            onSelectSkill(skill)
                         } label: {
-                            skillCard(skill)
+                            LibrarySkillRowCard(skill: skill, viewModel: viewModel)
                         }
                         .buttonStyle(MagpiePressableStyle())
                     }
                 }
             }
+
+            if !filteredFoundSkills.isEmpty {
+                MagpieSectionLabel(title: String(localized: "Agent 现有技能"), detail: "\(filteredFoundSkills.count)")
+                LazyVStack(spacing: 0) {
+                    ForEach(Array(filteredFoundSkills.enumerated()), id: \.element.id) { idx, found in
+                        HStack(spacing: 10) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(found.name)
+                                    .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                                    .foregroundStyle(MagpieTheme.textPrimary)
+                                if let desc = found.description, !desc.isEmpty {
+                                    Text(desc)
+                                        .font(.caption2)
+                                        .foregroundStyle(MagpieTheme.textSecondary)
+                                        .lineLimit(1)
+                                }
+                            }
+                            Spacer()
+                            Button(String(localized: "纳管")) {
+                                guard let client = app.client else { return }
+                                Task { _ = await viewModel.importFoundSkills(client: client, names: [found.name]) }
+                            }
+                            .font(.caption.weight(.semibold))
+                            .buttonStyle(.plain)
+                            .foregroundStyle(MagpieTheme.accent)
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+
+                        if idx < filteredFoundSkills.count - 1 {
+                            Divider().background(MagpieTheme.borderSubtle).padding(.leading, 14)
+                        }
+                    }
+                }
+                .magpieCard(padding: 0)
+            }
         }
     }
+}
 
-    private func skillCard(_ skill: LibrarySkillDTO) -> some View {
+private struct LibrarySkillRowCard: View {
+    let skill: LibrarySkillDTO
+    var viewModel: LibraryViewModel
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 11) {
                 ZStack {
@@ -455,10 +708,9 @@ struct LibraryView: View {
                                     endPoint: .bottomTrailing
                                 ))
                         )
-                        .frame(width: 38, height: 38)
-
+                        .frame(width: 36, height: 36)
                     Image(systemName: "sparkles")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(skill.isOff ? MagpieTheme.textMuted : .white)
                 }
 
@@ -472,8 +724,11 @@ struct LibraryView: View {
                         if skill.isOff {
                             MagpieStatusChip(text: String(localized: "本机停用"), color: MagpieTheme.textMuted)
                         }
-                        if skill.edited == true {
-                            MagpieStatusChip(text: String(localized: "已修改"), color: MagpieTheme.amber)
+                        if skill.isDirectRouter && viewModel.library?.skillRouter == true {
+                            MagpieStatusChip(text: String(localized: "直连"), color: MagpieTheme.cyan)
+                        }
+                        if !(skill.behind ?? []).isEmpty {
+                            MagpieStatusChip(text: String(localized: "可更新"), color: MagpieTheme.amber)
                         }
                     }
 
@@ -493,77 +748,75 @@ struct LibraryView: View {
                     .foregroundStyle(MagpieTheme.textMuted.opacity(0.7))
             }
 
-            HStack(spacing: 6) {
-                if let kind = skill.kind, !kind.isEmpty {
-                    Text(kind.uppercased())
-                        .font(.system(size: 8, weight: .bold))
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 2)
-                        .background(MagpieTheme.pill)
-                        .foregroundStyle(MagpieTheme.textMuted)
-                        .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
-                }
-
-                agentChips(skill.agents ?? [])
-
-                Spacer()
-
-                Text("\((skill.agents ?? []).count) 个 Agent")
-                    .font(.caption2)
-                    .foregroundStyle(MagpieTheme.textMuted)
-            }
+            LibraryAssignedAgentsBar(agentIDs: skill.agents ?? [], viewModel: viewModel)
         }
         .magpieLiquidCard(padding: 12, cornerRadius: 18)
     }
+}
 
-    private func agentChips(_ ids: [String]) -> some View {
-        HStack(spacing: -4) {
-            ForEach(Array(ids.prefix(4)), id: \.self) { id in
-                MagpieIconView(
-                    icon: viewModel.agentIcon(id),
-                    name: viewModel.agentName(id),
-                    size: 18,
-                    cornerRadius: 5
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 5, style: .continuous)
-                        .stroke(MagpieTheme.card, lineWidth: 1.5)
-                )
-            }
-            if ids.count > 4 {
-                Text("+\(ids.count - 4)")
-                    .font(.system(size: 8, weight: .bold))
-                    .foregroundStyle(MagpieTheme.textMuted)
-                    .padding(.leading, 4)
-            }
+// MARK: - MCP 服务分区
+
+struct LibraryServersSection: View {
+    @Environment(AppModel.self) private var app
+    var viewModel: LibraryViewModel
+    let searchText: String
+    let onSelectServer: (LibraryServerDTO) -> Void
+    let onAddServer: () -> Void
+
+    @State private var serverChecks: [String: LibraryMCPServerStatusDTO] = [:]
+    @State private var checkingAll = false
+
+    private var servers: [LibraryServerDTO] { viewModel.library?.servers ?? [] }
+    private var foundServers: [LibraryFoundServerDTO] {
+        (viewModel.library?.foundServers ?? []).filter { $0.own != true }
+    }
+
+    private var filteredServers: [LibraryServerDTO] {
+        guard !searchText.isEmpty else { return servers }
+        let q = searchText.lowercased()
+        return servers.filter {
+            $0.name.lowercased().contains(q)
+                || $0.commandLine.lowercased().contains(q)
+                || ($0.note?.lowercased().contains(q) ?? false)
         }
     }
 
-    // MARK: - MCP
-    private var serversSection: some View {
+    private var filteredFoundServers: [LibraryFoundServerDTO] {
+        guard !searchText.isEmpty else { return foundServers }
+        let q = searchText.lowercased()
+        return foundServers.filter {
+            $0.server.name.lowercased().contains(q)
+                || $0.server.commandLine.lowercased().contains(q)
+        }
+    }
+
+    private var hubAllToolsOn: Bool {
+        viewModel.library?.hubAllTools ?? app.state?.settings?.routerAllTools ?? false
+    }
+
+    private var hubCodeOn: Bool {
+        if let code = viewModel.library?.hubCode { return code }
+        return !(app.state?.settings?.routerNoCode ?? false)
+    }
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            // MCP Router 顶栏（对齐 upstream 32dc676e + servers/hub-tools + servers/hub-code）
             VStack(spacing: 10) {
                 HStack(spacing: 12) {
                     ZStack {
                         RoundedRectangle(cornerRadius: 9, style: .continuous)
                             .fill(MagpieTheme.cyan.opacity(0.14))
-                            .frame(width: 34, height: 34)
+                            .frame(width: 32, height: 32)
                         Image(systemName: "point.3.connected.trianglepath.dotted")
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(MagpieTheme.cyan)
                     }
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(String(localized: "MCP Router"))
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(MagpieTheme.textPrimary)
-                        Text(String(localized: "统一入口路由所有 MCP 服务，支持按需加载与 run_code"))
-                            .font(.caption2)
-                            .foregroundStyle(MagpieTheme.textMuted)
-                    }
+                    Text("MCP Router")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(MagpieTheme.textPrimary)
                     Spacer(minLength: 8)
                     Toggle("", isOn: Binding(
-                        get: { library?.mcpHub ?? false },
+                        get: { viewModel.library?.mcpHub ?? false },
                         set: { on in
                             guard let client = app.client else { return }
                             Task { await viewModel.setMCPHub(client: client, on: on) }
@@ -574,21 +827,16 @@ struct LibraryView: View {
                     .disabled(viewModel.isWorking)
                 }
 
-                if library?.mcpHub == true {
+                if viewModel.library?.mcpHub == true {
                     Divider().background(MagpieTheme.borderSubtle)
 
                     HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(String(localized: "按需暴露工具"))
-                                .font(.caption.weight(.medium))
-                                .foregroundStyle(MagpieTheme.textPrimary)
-                            Text(String(localized: "开启时只在需要时列出工具，减少上下文占用"))
-                                .font(.caption2)
-                                .foregroundStyle(MagpieTheme.textMuted)
-                        }
+                        Text(String(localized: "按需暴露工具"))
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(MagpieTheme.textPrimary)
                         Spacer(minLength: 8)
                         Toggle("", isOn: Binding(
-                            get: { !(app.state?.settings?.routerAllTools ?? false) },
+                            get: { !hubAllToolsOn },
                             set: { onDemand in
                                 guard let client = app.client else { return }
                                 Task {
@@ -603,17 +851,12 @@ struct LibraryView: View {
                     }
 
                     HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(String(localized: "代码模式 (run_code)"))
-                                .font(.caption.weight(.medium))
-                                .foregroundStyle(MagpieTheme.textPrimary)
-                            Text(String(localized: "允许 Agent 用脚本组合调用 MCP 与技能"))
-                                .font(.caption2)
-                                .foregroundStyle(MagpieTheme.textMuted)
-                        }
+                        Text(String(localized: "代码模式 (run_code)"))
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(MagpieTheme.textPrimary)
                         Spacer(minLength: 8)
                         Toggle("", isOn: Binding(
-                            get: { !(app.state?.settings?.routerNoCode ?? false) },
+                            get: { hubCodeOn },
                             set: { on in
                                 guard let client = app.client else { return }
                                 Task {
@@ -630,15 +873,35 @@ struct LibraryView: View {
             }
             .magpieCard(padding: 12)
 
-            HStack {
-                MagpieSectionLabel(
-                    title: String(localized: "MCP 服务"),
-                    detail: String(localized: "stdio / HTTP / SSE")
-                )
+            HStack(spacing: 12) {
+                MagpieSectionLabel(title: String(localized: "MCP 服务"), detail: "\(filteredServers.count)")
                 Spacer()
-                Button {
-                    showingAddServer = true
-                } label: {
+                if !servers.isEmpty {
+                    Button {
+                        guard let client = app.client else { return }
+                        checkingAll = true
+                        Task {
+                            serverChecks = await viewModel.checkMCPServers(
+                                client: client,
+                                names: servers.map(\.name),
+                                fresh: true
+                            )
+                            checkingAll = false
+                        }
+                    } label: {
+                        if checkingAll {
+                            ProgressView().controlSize(.mini)
+                        } else {
+                            Label(String(localized: "检测"), systemImage: "bolt.horizontal")
+                                .font(.caption.weight(.semibold))
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(MagpieTheme.textSecondary)
+                    .disabled(checkingAll)
+                }
+
+                Button(action: onAddServer) {
                     Label(String(localized: "添加"), systemImage: "plus")
                         .font(.caption.weight(.semibold))
                 }
@@ -647,42 +910,101 @@ struct LibraryView: View {
             }
 
             if filteredServers.isEmpty {
-                emptyState(
+                LibraryCompactEmptyCard(
                     icon: "server.rack",
-                    title: String(localized: "还没有 MCP 服务"),
-                    subtitle: String(localized: "添加一个服务器，所有选中的 Agent 都会获得同一份配置。")
+                    title: searchText.isEmpty ? String(localized: "暂无 MCP 服务") : String(localized: "无匹配服务"),
+                    actionTitle: searchText.isEmpty ? String(localized: "添加 MCP 服务") : nil,
+                    onAction: onAddServer
                 )
             } else {
                 LazyVStack(spacing: 10) {
                     ForEach(filteredServers) { server in
                         Button {
-                            selectedServer = server
+                            onSelectServer(server)
                         } label: {
-                            serverCard(server)
+                            LibraryServerRowCard(
+                                server: server,
+                                checkStatus: serverChecks[server.name],
+                                mcpHubEnabled: viewModel.library?.mcpHub == true,
+                                viewModel: viewModel
+                            )
                         }
                         .buttonStyle(MagpiePressableStyle())
                     }
                 }
             }
+
+            if !filteredFoundServers.isEmpty {
+                MagpieSectionLabel(title: String(localized: "Agent 现有 MCP"), detail: "\(filteredFoundServers.count)")
+                LazyVStack(spacing: 0) {
+                    ForEach(Array(filteredFoundServers.enumerated()), id: \.element.id) { idx, found in
+                        HStack(spacing: 10) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(found.server.name)
+                                    .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                                    .foregroundStyle(MagpieTheme.textPrimary)
+                                Text(found.server.commandLine)
+                                    .font(.system(size: 10.5, design: .monospaced))
+                                    .foregroundStyle(MagpieTheme.textMuted)
+                                    .lineLimit(1)
+                            }
+                            Spacer()
+                            Button(String(localized: "纳管")) {
+                                guard let client = app.client else { return }
+                                Task { _ = await viewModel.importFoundServer(client: client, name: found.server.name) }
+                            }
+                            .font(.caption.weight(.semibold))
+                            .buttonStyle(.plain)
+                            .foregroundStyle(MagpieTheme.accent)
+
+                            Button(role: .destructive) {
+                                guard let client = app.client else { return }
+                                Task { _ = await viewModel.removeFoundServer(client: client, name: found.server.name) }
+                            } label: {
+                                Image(systemName: "trash")
+                                    .font(.caption)
+                                    .foregroundStyle(MagpieTheme.red.opacity(0.82))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+
+                        if idx < filteredFoundServers.count - 1 {
+                            Divider().background(MagpieTheme.borderSubtle).padding(.leading, 14)
+                        }
+                    }
+                }
+                .magpieCard(padding: 0)
+            }
         }
     }
+}
 
-    private func serverCard(_ server: LibraryServerDTO) -> some View {
+private struct LibraryServerRowCard: View {
+    let server: LibraryServerDTO
+    let checkStatus: LibraryMCPServerStatusDTO?
+    let mcpHubEnabled: Bool
+    var viewModel: LibraryViewModel
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack(spacing: 11) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
                         .fill(
-                            LinearGradient(
-                                colors: [MagpieTheme.cyan.opacity(0.9), Color(hex: "2563eb").opacity(0.7)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
+                            server.isPaused
+                                ? AnyShapeStyle(MagpieTheme.pill)
+                                : AnyShapeStyle(LinearGradient(
+                                    colors: [MagpieTheme.cyan.opacity(0.9), Color(hex: "2563eb").opacity(0.7)],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                ))
                         )
-                        .frame(width: 38, height: 38)
+                        .frame(width: 36, height: 36)
                     Image(systemName: "server.rack")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(server.isPaused ? MagpieTheme.textMuted : .white)
                 }
 
                 VStack(alignment: .leading, spacing: 2) {
@@ -698,8 +1020,25 @@ struct LibraryView: View {
                             .background(MagpieTheme.pill)
                             .foregroundStyle(MagpieTheme.textMuted)
                             .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
-                        if library?.mcpHub == true && server.isDirect {
+                        if server.isPaused {
+                            MagpieStatusChip(text: String(localized: "已停用"), color: MagpieTheme.textMuted)
+                        }
+                        if server.envCount > 0 {
+                            MagpieStatusChip(text: "ENV \(server.envCount)", color: MagpieTheme.accent)
+                        }
+                        if server.headerCount > 0 {
+                            MagpieStatusChip(text: "HDR \(server.headerCount)", color: MagpieTheme.purple)
+                        }
+                        if mcpHubEnabled && server.isDirect {
                             MagpieStatusChip(text: String(localized: "直连"), color: MagpieTheme.amber)
+                        }
+                        if let checkStatus {
+                            MagpieStatusChip(
+                                text: checkStatus.ok == true
+                                    ? "\(checkStatus.tools?.count ?? 0) tools"
+                                    : String(localized: "异常"),
+                                color: checkStatus.ok == true ? MagpieTheme.green : MagpieTheme.red
+                            )
                         }
                     }
 
@@ -716,26 +1055,26 @@ struct LibraryView: View {
                     .foregroundStyle(MagpieTheme.textMuted.opacity(0.7))
             }
 
-            HStack(spacing: 6) {
-                agentChips(server.agents ?? [])
-                Spacer()
-                Text("\((server.agents ?? []).count) 个 Agent")
-                    .font(.caption2)
-                    .foregroundStyle(MagpieTheme.textMuted)
-            }
+            LibraryAssignedAgentsBar(agentIDs: server.agents ?? [], viewModel: viewModel)
         }
         .magpieLiquidCard(padding: 12, cornerRadius: 18)
     }
+}
 
-    // MARK: - 指令
-    private var instructionsSection: some View {
+// MARK: - 共享指令分区
+
+struct LibraryInstructionsSection: View {
+    @Environment(AppModel.self) private var app
+    @Bindable var viewModel: LibraryViewModel
+
+    private var instructions: LibraryInstructionsDTO? { viewModel.library?.instructions }
+    private var instructionAgentList: [LibraryInstructionsAgentDTO] { instructions?.agents ?? [] }
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    MagpieSectionLabel(
-                        title: String(localized: "共享指令"),
-                        detail: String(localized: "写入每个启用的 Agent")
-                    )
+                    MagpieSectionLabel(title: String(localized: "共享指令"))
                     Spacer()
                     Button {
                         saveInstructions()
@@ -747,10 +1086,10 @@ struct LibraryView: View {
                     .disabled(viewModel.isWorking)
                 }
 
-                TextEditor(text: $sharedDraft)
+                TextEditor(text: $viewModel.instructionsDraft)
                     .font(.system(size: 12, design: .monospaced))
                     .scrollContentBackground(.hidden)
-                    .frame(minHeight: 170)
+                    .frame(minHeight: 165)
                     .padding(10)
                     .background(MagpieTheme.cardSecondary)
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -758,25 +1097,11 @@ struct LibraryView: View {
                         RoundedRectangle(cornerRadius: 12, style: .continuous)
                             .stroke(MagpieTheme.borderSubtle, lineWidth: 1)
                     )
-                    .overlay(alignment: .topLeading) {
-                        if sharedDraft.isEmpty {
-                            Text(String(localized: "例如：始终使用简体中文回答，代码注释保持英文。"))
-                                .font(.system(size: 12, design: .monospaced))
-                                .foregroundStyle(MagpieTheme.textMuted.opacity(0.7))
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 18)
-                                .allowsHitTesting(false)
-                        }
-                    }
-
-                Text(String(localized: "magpie 只会写入自己管理的那一段；你在 Agent 文件中手写的内容保持不变。"))
-                    .font(.caption2)
-                    .foregroundStyle(MagpieTheme.textMuted)
             }
             .magpieCard()
 
             VStack(alignment: .leading, spacing: 8) {
-                MagpieSectionLabel(title: String(localized: "接收指令的 Agent"))
+                MagpieSectionLabel(title: String(localized: "生效 Agent"), detail: "\(instructionAgentList.count)")
 
                 VStack(spacing: 0) {
                     ForEach(Array(instructionAgentList.enumerated()), id: \.element.id) { index, agent in
@@ -798,11 +1123,11 @@ struct LibraryView: View {
                             Spacer()
 
                             Toggle("", isOn: Binding(
-                                get: { instructionAgents.contains(agent.agent) },
+                                get: { viewModel.instructionAgentsDraft.contains(agent.agent) },
                                 set: { on in
-                                    var next = instructionAgents
+                                    var next = viewModel.instructionAgentsDraft
                                     if on { next.insert(agent.agent) } else { next.remove(agent.agent) }
-                                    instructionAgents = next
+                                    viewModel.instructionAgentsDraft = next
                                     saveInstructions(agents: Array(next))
                                 }
                             ))
@@ -822,102 +1147,137 @@ struct LibraryView: View {
                 .magpieCard(padding: 0)
             }
         }
-    }
-
-    private func primeInstructionsIfNeeded() {
-        guard primedRevision != viewModel.revision, let instructions else { return }
-        primedRevision = viewModel.revision
-        sharedDraft = instructions.shared ?? ""
-        instructionAgents = Set(instructionAgentList.filter { $0.on == true }.map(\.agent))
+        .onAppear { viewModel.primeInstructionsIfNeeded() }
+        .onChange(of: viewModel.revision) { _, _ in viewModel.primeInstructionsIfNeeded() }
     }
 
     private func saveInstructions(agents: [String]? = nil) {
         guard let client = app.client else { return }
-        let names = agents ?? Array(instructionAgents)
+        let names = agents ?? Array(viewModel.instructionAgentsDraft)
         Task {
-            _ = await viewModel.saveInstructions(client: client, shared: sharedDraft, agents: names)
+            _ = await viewModel.saveInstructions(client: client, shared: viewModel.instructionsDraft, agents: names)
         }
     }
 
     private func shortPath(_ path: String) -> String {
-        guard let home = library?.home, !home.isEmpty, path.hasPrefix(home) else { return path }
+        guard let home = viewModel.library?.home, !home.isEmpty, path.hasPrefix(home) else { return path }
         return "~" + String(path.dropFirst(home.count))
-    }
-
-    // MARK: - 通用
-    private func emptyState(icon: String, title: String, subtitle: String) -> some View {
-        VStack(spacing: 10) {
-            Image(systemName: icon)
-                .font(.system(size: 34))
-                .foregroundStyle(MagpieTheme.textMuted.opacity(0.65))
-            Text(title)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(MagpieTheme.textPrimary)
-            Text(subtitle)
-                .font(.caption)
-                .foregroundStyle(MagpieTheme.textSecondary)
-                .multilineTextAlignment(.center)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 32)
-        .magpieCard()
-    }
-
-    private func errorBanner(_ message: String) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: "exclamationmark.triangle.fill")
-            Text(message)
-                .multilineTextAlignment(.leading)
-            Spacer(minLength: 0)
-        }
-        .font(.caption)
-        .foregroundStyle(MagpieTheme.red)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .magpieCard(padding: 12)
     }
 }
 
-// MARK: - 技能详情
+// MARK: - 技能详情与新建技能 Sheet
+
 private struct LibrarySkillDetailSheet: View {
     let skill: LibrarySkillDTO
     let agents: [LibraryAgentDTO]
-    let displayName: (String) -> String
-    let displayIcon: (String) -> String?
+    let skillRouterEnabled: Bool
     let onSaveAgents: ([String]) async -> Void
     let onToggleHere: (Bool) async -> Void
+    let onToggleDirectRouter: (Bool) async -> Void
     let onRemove: () async -> Bool
 
     @Environment(\.dismiss) private var dismiss
     @State private var selected: Set<String>
     @State private var isOff: Bool
+    @State private var isDirect: Bool
     @State private var working = false
     @State private var showingRemoveConfirm = false
 
     init(
         skill: LibrarySkillDTO,
         agents: [LibraryAgentDTO],
-        displayName: @escaping (String) -> String,
-        displayIcon: @escaping (String) -> String?,
+        skillRouterEnabled: Bool,
         onSaveAgents: @escaping ([String]) async -> Void,
         onToggleHere: @escaping (Bool) async -> Void,
+        onToggleDirectRouter: @escaping (Bool) async -> Void,
         onRemove: @escaping () async -> Bool
     ) {
         self.skill = skill
         self.agents = agents
-        self.displayName = displayName
-        self.displayIcon = displayIcon
+        self.skillRouterEnabled = skillRouterEnabled
         self.onSaveAgents = onSaveAgents
         self.onToggleHere = onToggleHere
+        self.onToggleDirectRouter = onToggleDirectRouter
         self.onRemove = onRemove
         _selected = State(initialValue: Set(skill.agents ?? []))
         _isOff = State(initialValue: skill.isOff)
+        _isDirect = State(initialValue: skill.isDirectRouter)
     }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 16) {
-                    header
+                    VStack(spacing: 12) {
+                        HStack(spacing: 12) {
+                            ZStack {
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .fill(
+                                        LinearGradient(
+                                            colors: [MagpieTheme.accent, MagpieTheme.purple.opacity(0.7)],
+                                            startPoint: .topLeading,
+                                            endPoint: .bottomTrailing
+                                        )
+                                    )
+                                    .frame(width: 44, height: 44)
+                                Image(systemName: "sparkles")
+                                    .font(.system(size: 18, weight: .semibold))
+                                    .foregroundStyle(.white)
+                            }
+
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(skill.name)
+                                    .font(.headline)
+                                    .foregroundStyle(MagpieTheme.textPrimary)
+                                if let source = skill.source, !source.isEmpty {
+                                    Text(source)
+                                        .font(.system(size: 10, design: .monospaced))
+                                        .foregroundStyle(MagpieTheme.textMuted)
+                                        .lineLimit(1)
+                                }
+                            }
+                            Spacer()
+                            if working { ProgressView().controlSize(.small) }
+                        }
+
+                        Divider().background(MagpieTheme.borderSubtle)
+
+                        HStack {
+                            Text(String(localized: "在本机启用"))
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(MagpieTheme.textPrimary)
+                            Spacer()
+                            Toggle("", isOn: Binding(
+                                get: { !isOff },
+                                set: { on in
+                                    isOff = !on
+                                    Task { await onToggleHere(on) }
+                                }
+                            ))
+                            .labelsHidden()
+                            .tint(MagpieTheme.green)
+                        }
+
+                        if skillRouterEnabled {
+                            Divider().background(MagpieTheme.borderSubtle)
+                            HStack {
+                                Text(String(localized: "直接暴露给 Agent（绕过 Skill Router）"))
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(MagpieTheme.textPrimary)
+                                Spacer()
+                                Toggle("", isOn: Binding(
+                                    get: { isDirect },
+                                    set: { direct in
+                                        isDirect = direct
+                                        Task { await onToggleDirectRouter(direct) }
+                                    }
+                                ))
+                                .labelsHidden()
+                                .tint(MagpieTheme.green)
+                            }
+                        }
+                    }
+                    .magpieCard()
 
                     if !skill.description.isEmpty {
                         Text(skill.description)
@@ -927,26 +1287,35 @@ private struct LibrarySkillDetailSheet: View {
                             .magpieCard()
                     }
 
-                    if let note = skill.note, !note.isEmpty {
-                        VStack(alignment: .leading, spacing: 4) {
-                            MagpieSectionLabel(title: String(localized: "备注"))
-                            Text(note)
-                                .font(.caption)
-                                .foregroundStyle(MagpieTheme.textSecondary)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .magpieCard()
-                    }
-
                     VStack(alignment: .leading, spacing: 8) {
                         MagpieSectionLabel(title: String(localized: "分配给 Agent"))
                         VStack(spacing: 0) {
                             ForEach(Array(agents.enumerated()), id: \.element.id) { index, agent in
-                                agentRow(agent)
+                                Button {
+                                    var next = selected
+                                    if next.contains(agent.id) { next.remove(agent.id) } else { next.insert(agent.id) }
+                                    selected = next
+                                    Task { await onSaveAgents(Array(next).sorted()) }
+                                    MagpieHaptics.light()
+                                } label: {
+                                    HStack(spacing: 11) {
+                                        MagpieIconView(icon: agent.icon, name: agent.displayName, size: 26, cornerRadius: 7)
+                                        Text(agent.displayName)
+                                            .font(.subheadline)
+                                            .foregroundStyle(MagpieTheme.textPrimary)
+                                        Spacer()
+                                        Image(systemName: selected.contains(agent.id) ? "checkmark.circle.fill" : "circle")
+                                            .font(.system(size: 18))
+                                            .foregroundStyle(selected.contains(agent.id) ? MagpieTheme.accent : MagpieTheme.textMuted.opacity(0.5))
+                                    }
+                                    .padding(.horizontal, 16)
+                                    .padding(.vertical, 11)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+
                                 if index < agents.count - 1 {
-                                    Divider()
-                                        .background(MagpieTheme.borderSubtle)
-                                        .padding(.leading, 50)
+                                    Divider().background(MagpieTheme.borderSubtle).padding(.leading, 50)
                                 }
                             }
                         }
@@ -986,121 +1355,111 @@ private struct LibrarySkillDetailSheet: View {
                     }
                 }
                 Button(String(localized: "取消"), role: .cancel) {}
-            } message: {
-                Text(String(localized: "库中的副本会被移到备份目录，Agent 已同步的链接会在下次同步时移除。"))
             }
         }
-    }
-
-    private var header: some View {
-        VStack(spacing: 12) {
-            HStack(spacing: 12) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(
-                            LinearGradient(
-                                colors: [MagpieTheme.accent, MagpieTheme.purple.opacity(0.7)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                        .frame(width: 46, height: 46)
-                    Image(systemName: "sparkles")
-                        .font(.system(size: 19, weight: .semibold))
-                        .foregroundStyle(.white)
-                }
-
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(skill.name)
-                        .font(.headline)
-                        .foregroundStyle(MagpieTheme.textPrimary)
-                    HStack(spacing: 5) {
-                        if let kind = skill.kind, !kind.isEmpty {
-                            Text(kind.uppercased())
-                        }
-                        if let source = skill.source, !source.isEmpty {
-                            Text("·")
-                            Text(source)
-                                .lineLimit(1)
-                        }
-                    }
-                    .font(.system(size: 10, design: .monospaced))
-                    .foregroundStyle(MagpieTheme.textMuted)
-                }
-
-                Spacer()
-
-                if working {
-                    ProgressView().controlSize(.small)
-                }
-            }
-
-            Divider().background(MagpieTheme.borderSubtle)
-
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(String(localized: "在本机启用"))
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(MagpieTheme.textPrimary)
-                    Text(String(localized: "只影响这台服务器，不改变其他电脑的分配"))
-                        .font(.caption2)
-                        .foregroundStyle(MagpieTheme.textMuted)
-                }
-                Spacer()
-                Toggle("", isOn: Binding(
-                    get: { !isOff },
-                    set: { on in
-                        isOff = !on
-                        Task { await onToggleHere(on) }
-                    }
-                ))
-                .labelsHidden()
-                .tint(MagpieTheme.green)
-            }
-        }
-        .magpieCard()
-    }
-
-    private func agentRow(_ agent: LibraryAgentDTO) -> some View {
-        Button {
-            var next = selected
-            if next.contains(agent.id) { next.remove(agent.id) } else { next.insert(agent.id) }
-            selected = next
-            Task { await onSaveAgents(Array(next).sorted()) }
-            MagpieHaptics.light()
-        } label: {
-            HStack(spacing: 11) {
-                MagpieIconView(icon: agent.icon, name: agent.displayName, size: 26, cornerRadius: 7)
-                Text(agent.displayName)
-                    .font(.subheadline)
-                    .foregroundStyle(MagpieTheme.textPrimary)
-                Spacer()
-                Image(systemName: selected.contains(agent.id) ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 18))
-                    .foregroundStyle(selected.contains(agent.id) ? MagpieTheme.accent : MagpieTheme.textMuted.opacity(0.5))
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 11)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
     }
 }
 
-// MARK: - MCP 详情
+private struct LibraryCreateSkillSheet: View {
+    let agents: [LibraryAgentDTO]
+    let onCreate: (String, String, [String]) async -> (Bool, String?)
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @State private var desc = ""
+    @State private var selected: Set<String>
+    @State private var working = false
+    @State private var errorMessage: String?
+
+    init(
+        agents: [LibraryAgentDTO],
+        onCreate: @escaping (String, String, [String]) async -> (Bool, String?)
+    ) {
+        self.agents = agents
+        self.onCreate = onCreate
+        _selected = State(initialValue: Set(agents.map(\.id)))
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section(String(localized: "技能")) {
+                    TextField(String(localized: "名称（如 code-style）"), text: $name)
+                        .font(.system(.body, design: .monospaced))
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                    TextField(String(localized: "描述"), text: $desc, axis: .vertical)
+                        .lineLimit(2...4)
+                }
+
+                Section(String(localized: "生效 Agent")) {
+                    ForEach(agents) { agent in
+                        Button {
+                            if selected.contains(agent.id) { selected.remove(agent.id) } else { selected.insert(agent.id) }
+                        } label: {
+                            HStack(spacing: 10) {
+                                MagpieIconView(icon: agent.icon, name: agent.displayName, size: 24, cornerRadius: 6)
+                                Text(agent.displayName).foregroundStyle(MagpieTheme.textPrimary)
+                                Spacer()
+                                Image(systemName: selected.contains(agent.id) ? "checkmark.circle.fill" : "circle")
+                                    .foregroundStyle(selected.contains(agent.id) ? MagpieTheme.accent : MagpieTheme.textMuted.opacity(0.45))
+                            }
+                        }
+                    }
+                }
+
+                if let errorMessage, !errorMessage.isEmpty {
+                    Section { Text(errorMessage).font(.caption).foregroundStyle(MagpieTheme.red) }
+                }
+            }
+            .navigationTitle(String(localized: "新建技能"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(String(localized: "取消")) { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button {
+                        working = true
+                        errorMessage = nil
+                        Task {
+                            let (ok, err) = await onCreate(
+                                name.trimmingCharacters(in: .whitespacesAndNewlines),
+                                desc.trimmingCharacters(in: .whitespacesAndNewlines),
+                                Array(selected).sorted()
+                            )
+                            working = false
+                            if ok { dismiss() } else { errorMessage = err }
+                        }
+                    } label: {
+                        if working { ProgressView().controlSize(.small) } else { Text(String(localized: "创建")).fontWeight(.semibold) }
+                    }
+                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || working)
+                }
+            }
+        }
+    }
+}
+
+// MARK: - MCP 详情与完整编辑 Sheet（含密文 env / headers 管理、${VAR} 插入与连通性探测）
+
 private struct LibraryServerDetailSheet: View {
     let server: LibraryServerDTO
     let agents: [LibraryAgentDTO]
     let mcpHubEnabled: Bool
-    let displayName: (String) -> String
-    let displayIcon: (String) -> String?
+    let onEdit: () -> Void
+    let onCheck: () async -> LibraryMCPServerStatusDTO?
+    let onToggleOn: (Bool) async -> Void
     let onSaveAgents: ([String]) async -> Void
     let onToggleRouter: (Bool) async -> Void
     let onRemove: () async -> Bool
 
     @Environment(\.dismiss) private var dismiss
     @State private var selected: Set<String>
+    @State private var isEnabled: Bool
     @State private var viaRouter: Bool
+    @State private var checkStatus: LibraryMCPServerStatusDTO?
+    @State private var checking = false
     @State private var showingRemoveConfirm = false
     @State private var working = false
 
@@ -1108,8 +1467,9 @@ private struct LibraryServerDetailSheet: View {
         server: LibraryServerDTO,
         agents: [LibraryAgentDTO],
         mcpHubEnabled: Bool,
-        displayName: @escaping (String) -> String,
-        displayIcon: @escaping (String) -> String?,
+        onEdit: @escaping () -> Void,
+        onCheck: @escaping () async -> LibraryMCPServerStatusDTO?,
+        onToggleOn: @escaping (Bool) async -> Void,
         onSaveAgents: @escaping ([String]) async -> Void,
         onToggleRouter: @escaping (Bool) async -> Void,
         onRemove: @escaping () async -> Bool
@@ -1117,12 +1477,14 @@ private struct LibraryServerDetailSheet: View {
         self.server = server
         self.agents = agents
         self.mcpHubEnabled = mcpHubEnabled
-        self.displayName = displayName
-        self.displayIcon = displayIcon
+        self.onEdit = onEdit
+        self.onCheck = onCheck
+        self.onToggleOn = onToggleOn
         self.onSaveAgents = onSaveAgents
         self.onToggleRouter = onToggleRouter
         self.onRemove = onRemove
         _selected = State(initialValue: Set(server.agents ?? []))
+        _isEnabled = State(initialValue: !server.isPaused)
         _viaRouter = State(initialValue: !server.isDirect)
     }
 
@@ -1141,9 +1503,9 @@ private struct LibraryServerDetailSheet: View {
                                             endPoint: .bottomTrailing
                                         )
                                     )
-                                    .frame(width: 46, height: 46)
+                                    .frame(width: 44, height: 44)
                                 Image(systemName: "server.rack")
-                                    .font(.system(size: 19, weight: .semibold))
+                                    .font(.system(size: 18, weight: .semibold))
                                     .foregroundStyle(.white)
                             }
 
@@ -1156,34 +1518,71 @@ private struct LibraryServerDetailSheet: View {
                                     .foregroundStyle(MagpieTheme.textMuted)
                             }
                             Spacer()
-                            if working { ProgressView().controlSize(.small) }
+
+                            Button {
+                                checking = true
+                                Task {
+                                    checkStatus = await onCheck()
+                                    checking = false
+                                }
+                            } label: {
+                                if checking {
+                                    ProgressView().controlSize(.small)
+                                } else {
+                                    Label(String(localized: "检测"), systemImage: "bolt.horizontal.fill")
+                                        .font(.caption.weight(.semibold))
+                                }
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .disabled(checking)
                         }
 
                         Divider().background(MagpieTheme.borderSubtle)
 
                         Text(server.commandLine)
-                            .font(.system(size: 11, design: .monospaced))
+                            .font(.system(size: 11.5, design: .monospaced))
                             .foregroundStyle(MagpieTheme.textSecondary)
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
 
-                        if let note = server.note, !note.isEmpty {
-                            Text(note)
-                                .font(.caption)
-                                .foregroundStyle(MagpieTheme.textMuted)
+                        if let checkStatus {
+                            HStack(spacing: 6) {
+                                Image(systemName: checkStatus.ok == true ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                                if checkStatus.ok == true {
+                                    Text(String(localized: "连通正常 · \(checkStatus.tools?.count ?? 0) 个工具"))
+                                } else {
+                                    Text(checkStatus.error ?? String(localized: "连接失败"))
+                                }
+                            }
+                            .font(.caption)
+                            .foregroundStyle(checkStatus.ok == true ? MagpieTheme.green : MagpieTheme.red)
+                        }
+
+                        Divider().background(MagpieTheme.borderSubtle)
+
+                        HStack {
+                            Text(String(localized: "启用服务"))
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(MagpieTheme.textPrimary)
+                            Spacer()
+                            Toggle("", isOn: Binding(
+                                get: { isEnabled },
+                                set: { on in
+                                    isEnabled = on
+                                    Task { await onToggleOn(on) }
+                                }
+                            ))
+                            .labelsHidden()
+                            .tint(MagpieTheme.green)
                         }
 
                         if mcpHubEnabled {
                             Divider().background(MagpieTheme.borderSubtle)
                             HStack {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(String(localized: "通过 MCP Router 共享"))
-                                        .font(.subheadline.weight(.medium))
-                                        .foregroundStyle(MagpieTheme.textPrimary)
-                                    Text(String(localized: "关闭后每个 Agent 保留各自的直连条目，适合依赖当前工作目录的服务"))
-                                        .font(.caption2)
-                                        .foregroundStyle(MagpieTheme.textMuted)
-                                }
+                                Text(String(localized: "通过 MCP Router 共享"))
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(MagpieTheme.textPrimary)
                                 Spacer()
                                 Toggle("", isOn: Binding(
                                     get: { viaRouter },
@@ -1199,11 +1598,21 @@ private struct LibraryServerDetailSheet: View {
                     }
                     .magpieCard()
 
+                    if let env = server.env, !env.isEmpty {
+                        MagpieMaskedKeyValueCard(title: String(localized: "环境变量 (env)"), items: env)
+                    }
+
+                    if let headers = server.headers, !headers.isEmpty {
+                        MagpieMaskedKeyValueCard(title: String(localized: "请求头 (headers)"), items: headers)
+                    }
+
                     VStack(alignment: .leading, spacing: 8) {
                         MagpieSectionLabel(title: String(localized: "分配给 Agent"))
                         VStack(spacing: 0) {
                             ForEach(Array(agents.enumerated()), id: \.element.id) { index, agent in
+                                let lacksEnvRef = !server.referencedEnvNames.isEmpty && agent.noEnvRefs == true
                                 Button {
+                                    guard !lacksEnvRef else { return }
                                     var next = selected
                                     if next.contains(agent.id) { next.remove(agent.id) } else { next.insert(agent.id) }
                                     selected = next
@@ -1212,9 +1621,16 @@ private struct LibraryServerDetailSheet: View {
                                 } label: {
                                     HStack(spacing: 11) {
                                         MagpieIconView(icon: agent.icon, name: agent.displayName, size: 26, cornerRadius: 7)
-                                        Text(agent.displayName)
-                                            .font(.subheadline)
-                                            .foregroundStyle(MagpieTheme.textPrimary)
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(agent.displayName)
+                                                .font(.subheadline)
+                                                .foregroundStyle(lacksEnvRef ? MagpieTheme.textMuted : MagpieTheme.textPrimary)
+                                            if lacksEnvRef {
+                                                Text(String(localized: "不支持展开 ${VAR} 引用"))
+                                                    .font(.caption2)
+                                                    .foregroundStyle(MagpieTheme.amber)
+                                            }
+                                        }
                                         Spacer()
                                         Image(systemName: selected.contains(agent.id) ? "checkmark.circle.fill" : "circle")
                                             .font(.system(size: 18))
@@ -1225,11 +1641,10 @@ private struct LibraryServerDetailSheet: View {
                                     .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
+                                .disabled(lacksEnvRef)
 
                                 if index < agents.count - 1 {
-                                    Divider()
-                                        .background(MagpieTheme.borderSubtle)
-                                        .padding(.leading, 50)
+                                    Divider().background(MagpieTheme.borderSubtle).padding(.leading, 50)
                                 }
                             }
                         }
@@ -1239,7 +1654,7 @@ private struct LibraryServerDetailSheet: View {
                     Button(role: .destructive) {
                         showingRemoveConfirm = true
                     } label: {
-                        Label(String(localized: "从库中移除服务器"), systemImage: "trash")
+                        Label(String(localized: "从库中移除服务"), systemImage: "trash")
                             .font(.subheadline.weight(.medium))
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 12)
@@ -1252,14 +1667,17 @@ private struct LibraryServerDetailSheet: View {
                 .padding(16)
             }
             .magpiePageBackground()
-            .navigationTitle(String(localized: "MCP 服务器"))
+            .navigationTitle(server.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button(String(localized: "编辑"), action: onEdit)
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(String(localized: "完成")) { dismiss() }
                 }
             }
-            .alert(String(localized: "移除这个服务器？"), isPresented: $showingRemoveConfirm) {
+            .alert(String(localized: "移除这个 MCP 服务？"), isPresented: $showingRemoveConfirm) {
                 Button(String(localized: "移除"), role: .destructive) {
                     working = true
                     Task {
@@ -1269,27 +1687,54 @@ private struct LibraryServerDetailSheet: View {
                     }
                 }
                 Button(String(localized: "取消"), role: .cancel) {}
-            } message: {
-                Text(String(localized: "服务器会从所有 Agent 的配置中移除。"))
             }
         }
     }
 }
 
-// MARK: - 添加 MCP
-private struct LibraryAddServerSheet: View {
+struct LibraryServerEditorSheet: View {
+    let existing: LibraryServerDTO?
     let agents: [LibraryAgentDTO]
-    let onSave: (String, String, String, [String], String, [String]) async -> Bool
+    let availableEnvNames: [String]
+    let onSave: (String, String, String, String, [String], [String: String], String, [String: String], String, [String]) async -> (Bool, String?)
 
     @Environment(\.dismiss) private var dismiss
-    @State private var name = ""
-    @State private var transport = "stdio"
-    @State private var command = ""
-    @State private var arguments = ""
-    @State private var url = ""
-    @State private var selected: Set<String> = []
+    @State private var name: String
+    @State private var transport: String
+    @State private var command: String
+    @State private var arguments: String
+    @State private var envPairs: [EditableKeyValuePair]
+    @State private var url: String
+    @State private var headerPairs: [EditableKeyValuePair]
+    @State private var note: String
+    @State private var selected: Set<String>
     @State private var working = false
-    @State private var errorMessage: String? = nil
+    @State private var errorMessage: String?
+
+    init(
+        existing: LibraryServerDTO?,
+        agents: [LibraryAgentDTO],
+        availableEnvNames: [String],
+        onSave: @escaping (String, String, String, String, [String], [String: String], String, [String: String], String, [String]) async -> (Bool, String?)
+    ) {
+        self.existing = existing
+        self.agents = agents
+        self.availableEnvNames = availableEnvNames
+        self.onSave = onSave
+        _name = State(initialValue: existing?.name ?? "")
+        _transport = State(initialValue: existing?.transport ?? "stdio")
+        _command = State(initialValue: existing?.command ?? "")
+        _arguments = State(initialValue: MCPArgumentSerializer.format(existing?.args ?? []))
+        _envPairs = State(initialValue: EditableKeyValuePair.fromDictionary(existing?.env))
+        _url = State(initialValue: existing?.url ?? "")
+        _headerPairs = State(initialValue: EditableKeyValuePair.fromDictionary(existing?.headers))
+        _note = State(initialValue: existing?.note ?? "")
+        if let existing {
+            _selected = State(initialValue: Set(existing.agents ?? []))
+        } else {
+            _selected = State(initialValue: Set(agents.map(\.id)))
+        }
+    }
 
     private var canSave: Bool {
         !name.trimmingCharacters(in: .whitespaces).isEmpty
@@ -1301,10 +1746,11 @@ private struct LibraryAddServerSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section {
+                Section(String(localized: "连接")) {
                     TextField(String(localized: "名称（例如 github）"), text: $name)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
+                        .font(.system(.body, design: .monospaced))
 
                     Picker(String(localized: "传输方式"), selection: $transport) {
                         Text("stdio").tag("stdio")
@@ -1317,22 +1763,40 @@ private struct LibraryAddServerSheet: View {
                             .autocorrectionDisabled()
                             .textInputAutocapitalization(.never)
                             .font(.system(.body, design: .monospaced))
-                        TextField(String(localized: "参数，以空格分隔"), text: $arguments)
+                        TextField(String(localized: "参数（空格分隔，含空格请加引号）"), text: $arguments)
                             .autocorrectionDisabled()
                             .textInputAutocapitalization(.never)
                             .font(.system(.body, design: .monospaced))
                     } else {
-                        TextField(String(localized: "服务器 URL"), text: $url)
+                        TextField(String(localized: "服务 URL"), text: $url)
                             .autocorrectionDisabled()
                             .textInputAutocapitalization(.never)
                             .keyboardType(.URL)
                             .font(.system(.body, design: .monospaced))
                     }
-                } header: {
-                    Text(String(localized: "服务器"))
+
+                    TextField(String(localized: "备注（选填）"), text: $note)
                 }
 
-                Section {
+                if transport == "stdio" {
+                    MagpieKeyValueFormSection(
+                        header: String(localized: "环境变量 (env)"),
+                        keyPlaceholder: "GITHUB_TOKEN",
+                        valuePlaceholder: String(localized: "值或 ${VAR}"),
+                        availableEnvNames: availableEnvNames,
+                        pairs: $envPairs
+                    )
+                } else {
+                    MagpieKeyValueFormSection(
+                        header: String(localized: "自定义请求头 (headers)"),
+                        keyPlaceholder: "Authorization",
+                        valuePlaceholder: "Bearer ${TOKEN}",
+                        availableEnvNames: availableEnvNames,
+                        pairs: $headerPairs
+                    )
+                }
+
+                Section(String(localized: "分配给 Agent")) {
                     ForEach(agents) { agent in
                         Button {
                             if selected.contains(agent.id) { selected.remove(agent.id) } else { selected.insert(agent.id) }
@@ -1347,11 +1811,9 @@ private struct LibraryAddServerSheet: View {
                             }
                         }
                     }
-                } header: {
-                    Text(String(localized: "分配给 Agent"))
                 }
 
-                if let errorMessage {
+                if let errorMessage, !errorMessage.isEmpty {
                     Section {
                         Text(errorMessage)
                             .font(.caption)
@@ -1359,7 +1821,7 @@ private struct LibraryAddServerSheet: View {
                     }
                 }
             }
-            .navigationTitle(String(localized: "添加 MCP 服务器"))
+            .navigationTitle(existing == nil ? String(localized: "添加 MCP 服务") : existing!.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -1369,7 +1831,7 @@ private struct LibraryAddServerSheet: View {
                     Button {
                         save()
                     } label: {
-                        if working { ProgressView().controlSize(.small) } else { Text(String(localized: "添加")) }
+                        if working { ProgressView().controlSize(.small) } else { Text(String(localized: "保存")).fontWeight(.semibold) }
                     }
                     .disabled(!canSave || working)
                 }
@@ -1381,22 +1843,24 @@ private struct LibraryAddServerSheet: View {
         working = true
         errorMessage = nil
         Task {
-            let args = arguments
-                .split(whereSeparator: { $0 == " " || $0 == "\n" })
-                .map(String.init)
-            let ok = await onSave(
+            let args = MCPArgumentSerializer.parse(arguments)
+            let (ok, err) = await onSave(
+                existing?.name ?? "",
                 name.trimmingCharacters(in: .whitespaces),
                 transport,
                 command.trimmingCharacters(in: .whitespaces),
                 args,
+                EditableKeyValuePair.toDictionary(envPairs),
                 url.trimmingCharacters(in: .whitespaces),
+                EditableKeyValuePair.toDictionary(headerPairs),
+                note,
                 Array(selected).sorted()
             )
             working = false
             if ok {
                 dismiss()
             } else {
-                errorMessage = String(localized: "保存失败，请检查名称是否重复或命令是否有效。")
+                errorMessage = err ?? String(localized: "保存失败")
             }
         }
     }
