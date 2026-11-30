@@ -55,10 +55,14 @@ struct SessionDTO: Codable, Sendable, Identifiable, Hashable {
         whole?.subagents ?? subagents?.count ?? 0
     }
 
-    var formattedCost: String {
+    func formattedCost(in currency: MagpieCurrency) -> String {
         let c = effectiveCost
-        guard c > 0 else { return "$0.00" }
-        return String(format: "$%.4f", c)
+        guard c > 0 else { return "\(currency.symbol)0.00" }
+        return currency.formatDetail(c, zeroDecimals: 2, subUnitDecimals: 4)
+    }
+
+    var formattedCost: String {
+        formattedCost(in: .usd)
     }
 
     var formattedTokens: String {

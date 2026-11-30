@@ -93,7 +93,7 @@ struct PluginsView: View {
                 .padding(.vertical, 14)
             }
             .magpiePageBackground()
-            .navigationTitle(String(localized: "Plugins"))
+            .navigationTitle(String(localized: "插件"))
             .toolbarBackground(.ultraThinMaterial, for: .navigationBar)
             .navigationBarTitleDisplayMode(.large)
             .toolbar {

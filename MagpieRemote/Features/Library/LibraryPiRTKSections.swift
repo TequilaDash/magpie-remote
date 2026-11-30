@@ -479,7 +479,7 @@ struct LibraryRTKSection: View {
                             gainDivider
                             gainMetric(String(localized: "Tokens"), UsageDTO.formatTokens(gain.tokens ?? 0))
                             gainDivider
-                            gainMetric(String(localized: "费用"), gain.cost.map { String(format: "$%.2f", $0) } ?? "—")
+                            gainMetric(String(localized: "费用"), app.currency.formatOptionalSummary(gain.cost))
                         }
                         .padding(.vertical, 10)
                     }

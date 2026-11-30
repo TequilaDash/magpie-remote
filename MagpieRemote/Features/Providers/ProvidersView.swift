@@ -196,7 +196,7 @@ struct ProvidersView: View {
             }
             .magpiePageBackground()
             .searchable(text: $searchText, prompt: String(localized: "搜索 Provider 或域名…"))
-            .navigationTitle(String(localized: "Providers"))
+            .navigationTitle(String(localized: "模型"))
             .toolbarBackground(.ultraThinMaterial, for: .navigationBar)
             .navigationDestination(for: String.self) { id in
                 ProviderDetailView(providerID: id, viewModel: viewModel)

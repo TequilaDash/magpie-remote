@@ -41,7 +41,7 @@ struct MaskingView: View {
                     await viewModel.reloadRecords(client: client)
                 }
             }
-            .navigationTitle(String(localized: "Masking"))
+            .navigationTitle(String(localized: "脱敏"))
             .toolbarBackground(.ultraThinMaterial, for: .navigationBar)
             .navigationBarTitleDisplayMode(.large)
             .toolbar {

@@ -86,6 +86,8 @@ struct SettingsDTO: Codable, Sendable, Hashable {
 
     // 可观测性（OTLP 导出，官方 otel 插件）
     var otel: OtelSettingsDTO?
+    /// `/api/settings` 附带的美元→人民币汇率快照。
+    var fx: FXDTO?
 
     init(
         theme: String? = nil,
@@ -235,6 +237,7 @@ struct SettingsDTO: Codable, Sendable, Hashable {
         self.quotaReads = try? container.decodeIfPresent(String.self, forKey: .quotaReads)
         self.plainNames = try? container.decodeIfPresent(Bool.self, forKey: .plainNames)
         self.otel = try? container.decodeIfPresent(OtelSettingsDTO.self, forKey: .otel)
+        self.fx = try? container.decodeIfPresent(FXDTO.self, forKey: .fx)
     }
 
     enum CodingKeys: String, CodingKey {
@@ -255,7 +258,7 @@ struct SettingsDTO: Codable, Sendable, Hashable {
         case barkKeySet, barkServer, barkDaily, telegramChat, telegramSet, discordSet
         case awake = "keepAwake"
         case fullContext, codexAgentsV1, trayUsageEvery, quotaReads, plainNames, gpuRendering, inContainer
-        case otel
+        case otel, fx
     }
 }
 

@@ -402,7 +402,7 @@ struct AgentsView: View {
                             Text(UsageDTO.formatTokens(group.totalTokens))
                                 .font(.system(size: 11, weight: .semibold, design: .monospaced))
                                 .foregroundStyle(MagpieTheme.textPrimary)
-                            Text(group.formattedCost)
+                            Text(group.formattedCost(in: app.currency))
                                 .font(.system(size: 9.5, design: .monospaced))
                                 .foregroundStyle(MagpieTheme.green)
                         }

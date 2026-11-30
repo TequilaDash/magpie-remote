@@ -702,4 +702,93 @@ final class EnvAndParityTests: XCTestCase {
         XCTAssertEqual(legacyRTK.agents?.first?.displayName, "codex")
         XCTAssertEqual(legacyRTK.agents?.first?.on, true)
     }
+
+    // MARK: - 4. 全局计价货币（USD / CNY + fx.rate）与响应式状态流测试
+
+    func testGlobalCurrencyConversionSymbolIconsAndReactiveStateSync() throws {
+        let suiteName = "app.magpie.tests.currency.\(UUID().uuidString)"
+        let isolatedDefaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { UserDefaults().removePersistentDomain(forName: suiteName) }
+
+        let app = AppModel(defaults: isolatedDefaults)
+
+        // 1. 默认未加载时使用 USD 兜底
+        XCTAssertFalse(app.currency.isCNY)
+        XCTAssertEqual(app.currency.symbol, "$")
+        XCTAssertEqual(app.currency.signIcon, "dollarsign")
+        XCTAssertEqual(app.currency.circleIcon, "dollarsign.circle")
+        XCTAssertEqual(app.currency.circleFillIcon, "dollarsign.circle.fill")
+
+        let usage = UsageDTO(cost: 14.75)
+        XCTAssertEqual(usage.formattedCost(in: app.currency), "$14.75")
+
+        // 2. 当设置为 CNY（含大小写空白兼容）且 state 携带 fx.rate 时，自动换算人民币并切换 ¥ 图标
+        let cnyStateJSON = """
+        {
+          "agents": [],
+          "fx": {"rate": 6.6639, "at": "2026-12-01T00:00:00Z", "stale": false},
+          "settings": {"currency": " CNY "}
+        }
+        """.data(using: .utf8)!
+        app.apply(try JSONDecoder().decode(StateDTO.self, from: cnyStateJSON))
+
+        XCTAssertTrue(app.currency.isCNY)
+        XCTAssertEqual(app.currency.symbol, "¥")
+        XCTAssertEqual(app.currency.signIcon, "yensign")
+        XCTAssertEqual(app.currency.circleIcon, "yensign.circle")
+        XCTAssertEqual(app.currency.circleFillIcon, "yensign.circle.fill")
+        // 14.75 * 6.6639 = 98.292525 -> ¥98.29
+        XCTAssertEqual(usage.formattedCost(in: app.currency), "¥98.29")
+
+        // 单条会话（含 whole 子代理汇总费用）与网关预算同步换算
+        let sessionJSON = """
+        {
+          "id": "s-1",
+          "agent": "claude",
+          "cost": 0.10,
+          "whole": {"input": 1000, "output": 500, "cost": 1.50, "subagents": 2}
+        }
+        """.data(using: .utf8)!
+        let session = try JSONDecoder().decode(SessionDTO.self, from: sessionJSON)
+        XCTAssertEqual(session.formattedCost(in: app.currency), "¥10.00")
+        XCTAssertEqual(session.formattedCost(in: .usd), "$1.50")
+
+        let limit = GatewayLimitDTO(period: "day", tokens: 100_000, cost: 1.50)
+        XCTAssertEqual(limit.capDescription(in: app.currency), "100.0 K + ¥10.00")
+
+        let limitUsage = GatewayLimitUsageDTO(
+            period: "day",
+            cost: 0.30,
+            costLimit: 1.50,
+            costLeft: 1.20
+        )
+        XCTAssertEqual(limitUsage.compactDescription(in: app.currency), "¥2.00 / ¥10.00")
+        XCTAssertEqual(limitUsage.costLeftDescription(in: app.currency), "¥8.00 / ¥10.00")
+        XCTAssertEqual(RoutingFormat.cost(0.05, in: app.currency), "¥0.333")
+
+        // 原生账户余额字符串（如 DeepSeek 人民币余额）保持原样，不二次乘以汇率
+        let nativeQuota = QuotaItemDTO(provider: "deepseek", name: "DeepSeek", balance: "¥1341.80")
+        XCTAssertEqual(nativeQuota.balance, "¥1341.80")
+
+        // 3. 在设置页将货币切回 USD 时，syncSettings 立即驱动全局状态切回美元
+        let usdSettingsJSON = """
+        {"currency": "usd", "fx": {"rate": 6.80, "stale": false}}
+        """.data(using: .utf8)!
+        let usdSettings = try JSONDecoder().decode(SettingsDTO.self, from: usdSettingsJSON)
+        app.syncSettings(usdSettings)
+        XCTAssertFalse(app.currency.isCNY)
+        XCTAssertEqual(usage.formattedCost(in: app.currency), "$14.75")
+        XCTAssertEqual(app.cachedFXRate, 6.80)
+
+        // 4. 再次切回 cny（即使某次局部 state 未带 fx，也能命中 cachedFXRate = 6.80）
+        let partialCNYState = StateDTO(agents: [], settings: SettingsDTO(currency: "cny"), fx: nil)
+        app.apply(partialCNYState)
+        XCTAssertTrue(app.currency.isCNY)
+        XCTAssertEqual(usage.formattedCost(in: app.currency), "¥100.30")
+
+        // 5. 若全新实例既无服务端 fx.rate 也无缓存汇率（rate <= 0），安全回退显示美元而非错误符号
+        let coldCurrency = MagpieCurrency(currencyCode: "cny", fxRate: 0)
+        XCTAssertFalse(coldCurrency.isCNY)
+        XCTAssertEqual(coldCurrency.formatSummary(14.75), "$14.75")
+    }
 }

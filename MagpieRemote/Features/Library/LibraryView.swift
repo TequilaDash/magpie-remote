@@ -142,7 +142,7 @@ struct LibraryPageContent: View {
             .padding(.bottom, 24)
         }
         .magpiePageBackground()
-        .navigationTitle(String(localized: "Library"))
+        .navigationTitle(String(localized: "知识库"))
         .navigationBarTitleDisplayMode(.large)
         .toolbarBackground(.ultraThinMaterial, for: .navigationBar)
         .searchable(

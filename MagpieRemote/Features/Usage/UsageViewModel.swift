@@ -564,11 +564,11 @@ final class UsageViewModel {
     }
 
     var sessionTokenTotal: Int {
-        sessions.reduce(0) { $0 + ($1.input ?? 0) + ($1.output ?? 0) }
+        sessions.reduce(0) { $0 + $1.totalTokens }
     }
 
     var sessionCostTotal: Double {
-        sessions.reduce(0) { $0 + ($1.cost ?? 0) }
+        sessions.reduce(0) { $0 + $1.effectiveCost }
     }
 
     var periodTitle: String {

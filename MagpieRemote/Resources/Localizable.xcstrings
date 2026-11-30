@@ -41283,6 +41283,28 @@
           }
         }
       }
+    },
+    "专属调优建议" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tuned for you"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最適化の提案"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "專屬調優建議"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

@@ -127,17 +127,23 @@ struct SettingsPageContent: View {
             .padding(.vertical, 14)
         }
         .magpiePageBackground()
-        .navigationTitle(String(localized: "Settings"))
+        .navigationTitle(String(localized: "设置"))
         .toolbarBackground(.ultraThinMaterial, for: .navigationBar)
         .navigationBarTitleDisplayMode(.large)
         .task {
             if let client = app.client, viewModel.settings == nil {
                 await viewModel.load(client: client)
+                if let loaded = viewModel.settings {
+                    app.syncSettings(loaded)
+                }
             }
         }
         .refreshable {
             if let client = app.client {
                 await viewModel.load(client: client)
+                if let loaded = viewModel.settings {
+                    app.syncSettings(loaded)
+                }
             }
         }
         .overlay {
@@ -171,6 +177,9 @@ struct SettingsPageContent: View {
         MagpieHaptics.light()
         Task {
             await viewModel.update(client: client, key: key, value: value)
+            if let updated = viewModel.settings {
+                app.syncSettings(updated)
+            }
             await app.refresh()
             MagpieHaptics.success()
         }
@@ -629,13 +638,12 @@ private struct SettingsUsageSectionView: View {
             SettingsStringPickerRowView(
                 title: String(localized: "计价货币"),
                 subtitle: String(localized: "费用与总额的显示货币"),
-                icon: "dollarsign.circle.fill",
+                icon: app.currency.circleFillIcon,
                 tint: MagpieTheme.green,
                 selection: SettingsBindings.string(from: settings, key: "currency", fallback: "usd", onSet: onUpdateString),
                 options: [
                     ("usd", String(localized: "美元 $")),
-                    ("cny", String(localized: "人民币 ¥")),
-                    ("provider", String(localized: "按提供方"))
+                    ("cny", String(localized: "人民币 ¥"))
                 ]
             )
             SettingsRowDividerView()

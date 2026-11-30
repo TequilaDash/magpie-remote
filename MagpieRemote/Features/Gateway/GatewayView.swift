@@ -60,7 +60,7 @@ struct GatewayView: View {
                     } else {
                         LazyVStack(spacing: 10) {
                             ForEach(filteredKeys) { key in
-                                GatewayKeyCard(key: key, onToggle: { turnOn in
+                                GatewayKeyCard(key: key, currency: app.currency, onToggle: { turnOn in
                                     if let client = app.client {
                                         Task { await viewModel.toggle(client: client, id: key.id, turnOn: turnOn) }
                                     }
@@ -92,7 +92,7 @@ struct GatewayView: View {
             }
             .magpiePageBackground()
             .searchable(text: $searchText, prompt: String(localized: "搜索网关 Key…"))
-            .navigationTitle(String(localized: "Gateway Keys"))
+            .navigationTitle(String(localized: "网关"))
             .toolbarBackground(.ultraThinMaterial, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
@@ -908,7 +908,7 @@ private struct GatewayLimitEditorSheet: View {
                             set: { load($0) }
                         )) {
                             ForEach(Array(limits.enumerated()), id: \.element.id) { index, limit in
-                                Text("\(limit.periodName) \(limit.capDescription)").tag(index)
+                                Text("\(limit.periodName) \(limit.capDescription(in: app.currency))").tag(index)
                             }
                             if limits.count < 5 {
                                 Text(String(localized: "新增限额")).tag(limits.count)
@@ -1071,7 +1071,7 @@ private struct GatewayLimitEditorSheet: View {
                     Text(String(localized: "Tokens"))
                 }
             }
-            if let left = usage.costLeftDescription {
+            if let left = usage.costLeftDescription(in: app.currency) {
                 LabeledContent {
                     Text(left)
                 } label: {
@@ -1382,6 +1382,7 @@ private struct GatewayLimitModelsPicker: View {
 // MARK: - 原版风格网关 Key 卡片
 private struct GatewayKeyCard: View {
     let key: GatewayKeyDTO
+    var currency: MagpieCurrency = .usd
     let onToggle: (Bool) -> Void
     let onCopy: () -> Void
     let onRotate: () -> Void
@@ -1473,7 +1474,7 @@ private struct GatewayKeyCard: View {
                             if key.limits.indices.contains(index) {
                                 let limit = key.limits[index]
                                 let usage = key.limitUsages.indices.contains(index) ? key.limitUsages[index] : nil
-                                Text("\(limit.periodName) \(usage?.compactDescription ?? limit.capDescription)")
+                                Text("\(limit.periodName) \(usage?.compactDescription(in: currency) ?? limit.capDescription(in: currency))")
                                     .font(.system(size: 9, weight: .medium))
                                     .foregroundStyle(usage?.isSpent == true ? MagpieTheme.red : MagpieTheme.textMuted)
                                     .padding(.horizontal, 5)

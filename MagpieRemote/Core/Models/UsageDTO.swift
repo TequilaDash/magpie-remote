@@ -25,9 +25,12 @@ struct UsageDTO: Codable, Sendable {
         (input ?? 0) + (output ?? 0) + (cache_read ?? 0)
     }
 
+    func formattedCost(in currency: MagpieCurrency) -> String {
+        currency.formatSummary(cost)
+    }
+
     var formattedCost: String {
-        guard let cost else { return "$0.00" }
-        return String(format: "$%.2f", cost)
+        formattedCost(in: .usd)
     }
 
     var formattedCalls: String {
@@ -204,9 +207,12 @@ struct UsageGroupDTO: Codable, Sendable, Identifiable {
         return rawID ?? "—"
     }
 
+    func formattedCost(in currency: MagpieCurrency) -> String {
+        currency.formatDetail(cost)
+    }
+
     var formattedCost: String {
-        guard let cost else { return "—" }
-        return cost < 0.01 ? String(format: "$%.4f", cost) : String(format: "$%.2f", cost)
+        formattedCost(in: .usd)
     }
 
     enum CodingKeys: String, CodingKey {
@@ -365,9 +371,12 @@ struct UsageLedgerRowDTO: Codable, Sendable, Identifiable {
 
     var displayProvider: String { providerName ?? provider ?? "—" }
 
+    func formattedCost(in currency: MagpieCurrency) -> String {
+        currency.formatDetail(cost)
+    }
+
     var formattedCost: String {
-        guard let cost else { return "—" }
-        return cost < 0.01 ? String(format: "$%.4f", cost) : String(format: "$%.2f", cost)
+        formattedCost(in: .usd)
     }
 
     enum CodingKeys: String, CodingKey {
