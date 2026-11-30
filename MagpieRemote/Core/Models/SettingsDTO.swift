@@ -251,7 +251,7 @@ struct SettingsDTO: Codable, Sendable, Hashable {
         case routerAllTools, routerNoCode, requestArchiveMB, trayAnthropicMark
         case version, gateway, dir
         case barkKeySet, barkServer, barkDaily, telegramChat, telegramSet, discordSet
-        case awake = "\u{6B}\u{65}\u{65}\u{70}\u{41}\u{77}\u{61}\u{6B}\u{65}"
+        case awake = "keepAwake"
         case fullContext, codexAgentsV1, trayUsageEvery, quotaReads, plainNames, gpuRendering, inContainer
         case otel
     }
@@ -274,9 +274,99 @@ struct SavedProxyDTO: Codable, Sendable, Identifiable, Hashable {
         url.lowercased().hasPrefix("ssh://")
     }
 
+    init(
+        id: String,
+        name: String,
+        url: String,
+        user: String? = nil,
+        hasPass: Bool? = nil,
+        hasKey: Bool? = nil,
+        hostKey: String? = nil,
+        uses: [ProxyUseDTO]? = nil,
+        test: ProxyTestResultDTO? = nil
+    ) {
+        self.id = id
+        self.name = name
+        self.url = url
+        self.user = user
+        self.hasPass = hasPass
+        self.hasKey = hasKey
+        self.hostKey = hostKey
+        self.uses = uses
+        self.test = test
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let rawURL = (try? container.decodeIfPresent(String.self, forKey: .url)) ?? ""
+        let rawName = (try? container.decodeIfPresent(String.self, forKey: .name)) ?? ""
+        let rawID = (try? container.decodeIfPresent(String.self, forKey: .id)) ?? ""
+
+        self.url = rawURL
+        self.name = rawName.isEmpty ? (rawID.isEmpty ? rawURL : rawID) : rawName
+        self.id = rawID.isEmpty ? (self.name.isEmpty ? UUID().uuidString : self.name) : rawID
+        self.user = try? container.decodeIfPresent(String.self, forKey: .user)
+        self.hasPass = try? container.decodeIfPresent(Bool.self, forKey: .hasPass)
+        self.hasKey = try? container.decodeIfPresent(Bool.self, forKey: .hasKey)
+        self.hostKey = try? container.decodeIfPresent(String.self, forKey: .hostKey)
+        self.uses = try? container.decodeIfPresent([ProxyUseDTO].self, forKey: .uses)
+        self.test = try? container.decodeIfPresent(ProxyTestResultDTO.self, forKey: .test)
+    }
+
     enum CodingKeys: String, CodingKey {
         case id, name, url, user, hasPass, hasKey, hostKey, uses
         case test = "check"
+    }
+}
+
+extension SettingsDTO {
+    func value(for key: String) -> String? {
+        switch key {
+        case "theme": return theme
+        case "lang": return lang
+        case "currency": return currency
+        case "contrast": return contrast
+        case "timeZone": return timeZone
+        case "tray": return tray
+        case "sessionTerminal": return sessionTerminal
+        case "imageResolution": return imageResolution
+        case "updateChannel": return updateChannel
+        default: return nil
+        }
+    }
+
+    func intValue(for key: String) -> Int? {
+        switch key {
+        case "textSize": return textSize
+        case "dayStart": return dayStart
+        case "updateEvery": return updateEvery
+        default: return nil
+        }
+    }
+
+    func boolValue(for key: String) -> Bool? {
+        switch key {
+        case "lan": return lan
+        case "gatewayConversations": return gatewayConversations
+        case "redact": return redact
+        case "redactPersonal": return redactPersonal
+        case "redactModel": return redactModel
+        case "redactShape": return redactShape
+        case "redactWordsAnyCase": return redactWordsAnyCase
+        case "quotaLeft": return quotaLeft
+        case "chineseUnits": return chineseUnits
+        case "inUncached": return inUncached
+        case "hideRequestText": return hideRequestText
+        case "claudeCache": return claudeCacheEnabled
+        case "claudeAttribution": return claudeAttributionOff.map { !$0 }
+        case "claudeNoExtraUsage": return claudeNoExtraUsage
+        case "claudeRegionHold": return claudeRegionHold
+        case "fullContext": return fullContext
+        case "codexAgentsV1": return codexAgentsV1
+        case "bareModelIDs": return bareModelIDs
+        case "keepAwake": return awake
+        default: return nil
+        }
     }
 }
 

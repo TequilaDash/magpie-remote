@@ -83,7 +83,11 @@ final class ClientCertificateStoreTests: XCTestCase {
             kSecAttrKeyClass as String: kSecAttrKeyClassPrivate,
             kSecValueData as String: sec1,
         ]
-        XCTAssertEqual(SecItemAdd(add as CFDictionary, nil), errSecSuccess)
+        let addStatus = SecItemAdd(add as CFDictionary, nil)
+        if addStatus == errSecMissingEntitlement {
+            throw XCTSkip("Unsigned simulator test run lacks keychain-access-groups entitlement")
+        }
+        XCTAssertEqual(addStatus, errSecSuccess)
 
         let query: [String: Any] = [
             kSecClass as String: kSecClassKey,
@@ -93,7 +97,7 @@ final class ClientCertificateStoreTests: XCTestCase {
         ]
         var item: CFTypeRef?
         XCTAssertEqual(SecItemCopyMatching(query as CFDictionary, &item), errSecSuccess)
-        let imported = item as! SecKey
+        let imported = try XCTUnwrap(item) as! SecKey
         let pub = SecKeyCopyPublicKey(imported)!
         XCTAssertEqual(
             SecKeyCopyExternalRepresentation(pub, nil) as Data?,

@@ -8,7 +8,9 @@ struct ProxiesSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     private var proxies: [SavedProxyDTO] {
-        viewModel.settings?.proxies ?? app.state?.settings?.proxies ?? []
+        let raw = viewModel.settings?.proxies ?? app.state?.settings?.proxies ?? []
+        var seen: Set<String> = []
+        return raw.filter { seen.insert($0.id).inserted }
     }
 
     @State private var editingProxy: SavedProxyDTO?
