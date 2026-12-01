@@ -91,6 +91,8 @@ struct PluginsView: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 14)
+                .padding(.bottom, 28)
+                .magpieReadableContent()
             }
             .magpiePageBackground()
             .navigationTitle(String(localized: "插件"))
@@ -418,7 +420,7 @@ struct PluginsView: View {
                 }
 
                 if plugin.hasEditableOptions {
-                    Button(String(localized: "Options")) {
+                    Button(String(localized: "选项")) {
                         openOptions(plugin)
                     }
                     .font(.caption2.weight(.semibold))
@@ -450,7 +452,7 @@ struct PluginsView: View {
                 }
 
                 if let tools = plugin.tools, !tools.isEmpty {
-                    Text("\(tools.count) tools")
+                    Text(String(localized: "\(tools.count) 个工具"))
                         .font(.system(size: 9.5))
                         .foregroundStyle(MagpieTheme.textMuted)
                 }
@@ -685,7 +687,7 @@ struct PluginsView: View {
                             MagpieStatusChip(text: listing.kindLabel!, color: MagpieTheme.purple)
                         }
                         if listing.community == true {
-                            MagpieStatusChip(text: "COMMUNITY", color: MagpieTheme.accent)
+                            MagpieStatusChip(text: String(localized: "社区"), color: MagpieTheme.accent)
                         }
                     }
 

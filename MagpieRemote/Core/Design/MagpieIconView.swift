@@ -8,14 +8,36 @@ struct MagpieIconView: View {
     var size: CGFloat = 28
     var cornerRadius: CGFloat = 7
 
+    private static let darkPlateAssets: Set<String> = ["rtk"]
+
     var body: some View {
         Group {
             if let assetName = resolveAssetName(for: icon, name: name) {
-                Image(assetName)
-                    .resizable()
-                    .scaledToFit()
+                if Self.darkPlateAssets.contains(assetName) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                            .fill(
+                                LinearGradient(
+                                    colors: [Color(hex: "1e293b"), Color(hex: "334155")],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
+                        Image(assetName)
+                            .resizable()
+                            .renderingMode(.template)
+                            .foregroundStyle(.white)
+                            .scaledToFit()
+                            .padding(size * 0.14)
+                    }
                     .frame(width: size, height: size)
-                    .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+                } else {
+                    Image(assetName)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: size, height: size)
+                        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+                }
             } else {
                 fallbackIcon
             }
@@ -84,16 +106,40 @@ struct MagpieIconView: View {
             }
         }
 
-        // 基于 name 的常见别名猜测
-        let lowerName = name.lowercased()
-        if lowerName.contains("claude") {
+        // 基于 name 与 icon 的常见品牌别名猜测
+        let lowerName = "\(icon ?? "") \(name)".lowercased()
+        if lowerName.contains("antigravity") {
+            candidates.append("antigravity-color")
+        } else if lowerName.contains("claude") {
             candidates.append(contentsOf: ["claudecode-color", "claude-color", "anthropic"])
-        } else if lowerName.contains("codex") {
+        } else if lowerName.contains("codex") || lowerName.contains("chatgpt") || lowerName.contains("openai") {
             candidates.append(contentsOf: ["codex-color", "openai"])
         } else if lowerName.contains("gemini") {
-            candidates.append(contentsOf: ["gemini-color", "google-color"])
-        } else if lowerName.contains("deepseek") {
+            candidates.append(contentsOf: ["geminicli-color", "gemini-color", "google-color"])
+        } else if lowerName.contains("deepseek") || lowerName.contains("dsh") {
             candidates.append("deepseek-color")
+        } else if lowerName.contains("orca") {
+            candidates.append("orca")
+        } else if lowerName == "pi" || lowerName.hasPrefix("pi ") || lowerName.hasSuffix(" pi") {
+            candidates.append("pi")
+        } else if lowerName.contains("opencode") {
+            candidates.append("opencode")
+        } else if lowerName.contains("zed") {
+            candidates.append("zed")
+        } else if lowerName.contains("raycast") {
+            candidates.append("raycast")
+        } else if lowerName.contains("windsurf") {
+            candidates.append("windsurf")
+        } else if lowerName.contains("trae") {
+            candidates.append("trae")
+        } else if lowerName.contains("cline") {
+            candidates.append("cline")
+        } else if lowerName.contains("roo") {
+            candidates.append("roocode")
+        } else if lowerName.contains("goose") {
+            candidates.append("goose")
+        } else if lowerName.contains("devin") {
+            candidates.append("devin")
         } else if lowerName.contains("kimi") || lowerName.contains("moonshot") {
             candidates.append("kimi-color")
         } else if lowerName.contains("minimax") {

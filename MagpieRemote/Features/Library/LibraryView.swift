@@ -50,7 +50,7 @@ struct LibraryView: View {
             case .hooks: return "Hooks"
             case .instructions: return String(localized: "指令")
             case .memory: return String(localized: "记忆")
-            case .artifacts: return String(localized: "作品")
+            case .artifacts: return String(localized: "产物")
             case .pi: return "Pi"
             case .rtk: return "RTK"
             case .bili: return "billion"
@@ -122,8 +122,22 @@ struct LibraryPageContent: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
-                LibrarySummaryBar(viewModel: viewModel)
                 LibraryTabStrip(viewModel: viewModel, piRTK: piRTK, tab: $tab)
+
+                if let action = viewModel.lastAction, !action.isEmpty {
+                    HStack(spacing: 6) {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.caption)
+                        Text(action)
+                            .font(.caption)
+                            .lineLimit(1)
+                        Spacer()
+                    }
+                    .foregroundStyle(MagpieTheme.green)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .magpieCard(padding: 0, cornerRadius: 12)
+                }
 
                 if let error = viewModel.errorMessage {
                     LibraryErrorBanner(message: error)
@@ -138,8 +152,9 @@ struct LibraryPageContent: View {
                 )
             }
             .padding(.horizontal, 16)
-            .padding(.vertical, 14)
-            .padding(.bottom, 24)
+            .padding(.vertical, 12)
+            .padding(.bottom, 28)
+            .magpieReadableContent()
         }
         .magpiePageBackground()
         .navigationTitle(String(localized: "知识库"))
@@ -147,10 +162,17 @@ struct LibraryPageContent: View {
         .toolbarBackground(.ultraThinMaterial, for: .navigationBar)
         .searchable(
             text: $searchText,
-            placement: .navigationBarDrawer(displayMode: .always),
             prompt: String(localized: "搜索当前分区…")
         )
         .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                LibraryToolbarMenu(
+                    viewModel: viewModel,
+                    tab: tab,
+                    modals: $modals
+                )
+            }
+
             ToolbarItem(placement: .primaryAction) {
                 Button {
                     if let client = app.client {
@@ -165,14 +187,6 @@ struct LibraryPageContent: View {
                 }
                 .disabled(viewModel.isWorking)
                 .accessibilityLabel(String(localized: "同步到全部 Agent"))
-            }
-
-            ToolbarItem(placement: .topBarTrailing) {
-                LibraryToolbarMenu(
-                    viewModel: viewModel,
-                    tab: tab,
-                    modals: $modals
-                )
             }
         }
         .refreshable {
@@ -281,9 +295,9 @@ private struct LibraryActiveSectionView: View {
         case .instructions:
             LibraryInstructionsSection(viewModel: viewModel)
         case .memory:
-            MemorySection()
+            MemorySection(externalSearchText: searchText)
         case .artifacts:
-            ArtifactsSection()
+            ArtifactsSection(searchText: searchText)
         case .pi:
             LibraryPiSection().environment(piRTK)
         case .rtk:
@@ -348,45 +362,56 @@ private struct LibraryTabStrip: View {
     @Binding var tab: LibraryView.LibraryTab
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(LibraryView.LibraryTab.allCases) { item in
-                    Button {
-                        withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
-                            tab = item
-                        }
-                        MagpieHaptics.light()
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: item.icon)
-                                .font(.system(size: 11, weight: .semibold))
-                            Text(item.title)
-                                .font(.system(size: 13, weight: .semibold))
-                            if let cnt = count(for: item) {
-                                Text("\(cnt)")
-                                    .font(.system(size: 9, weight: .bold, design: .rounded))
-                                    .padding(.horizontal, 5)
-                                    .padding(.vertical, 2)
-                                    .background(tab == item ? Color.white.opacity(0.22) : MagpieTheme.pill)
-                                    .clipShape(Capsule())
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(LibraryView.LibraryTab.allCases) { item in
+                        Button {
+                            withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+                                tab = item
                             }
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(tab == item ? MagpieTheme.accent : MagpieTheme.card, in: Capsule())
-                        .foregroundStyle(tab == item ? .white : MagpieTheme.textSecondary)
-                        .overlay(
-                            Capsule().stroke(
-                                tab == item ? Color.white.opacity(0.2) : MagpieTheme.borderSubtle,
-                                lineWidth: 0.6
+                            MagpieHaptics.light()
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: item.icon)
+                                    .font(.system(size: 11, weight: .semibold))
+                                Text(item.title)
+                                    .font(.system(size: 13, weight: .semibold))
+                                if let cnt = count(for: item) {
+                                    Text("\(cnt)")
+                                        .font(.system(size: 9, weight: .bold, design: .rounded))
+                                        .padding(.horizontal, 5)
+                                        .padding(.vertical, 2)
+                                        .background(tab == item ? Color.white.opacity(0.22) : MagpieTheme.pill)
+                                        .clipShape(Capsule())
+                                }
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .background(tab == item ? MagpieTheme.accent : MagpieTheme.card, in: Capsule())
+                            .foregroundStyle(tab == item ? .white : MagpieTheme.textSecondary)
+                            .overlay(
+                                Capsule().stroke(
+                                    tab == item ? Color.white.opacity(0.2) : MagpieTheme.borderSubtle,
+                                    lineWidth: 0.6
+                                )
                             )
-                        )
+                        }
+                        .buttonStyle(.plain)
+                        .id(item)
                     }
-                    .buttonStyle(.plain)
+                }
+            }
+            .scrollClipDisabled()
+            .onAppear {
+                proxy.scrollTo(tab, anchor: .center)
+            }
+            .onChange(of: tab) { _, next in
+                withAnimation(.snappy(duration: 0.25)) {
+                    proxy.scrollTo(next, anchor: .center)
                 }
             }
         }
-        .scrollClipDisabled()
     }
 
     private func count(for item: LibraryView.LibraryTab) -> Int? {
@@ -943,7 +968,7 @@ struct LibraryServersSection: View {
                                 Text(found.server.name)
                                     .font(.system(size: 13, weight: .semibold, design: .monospaced))
                                     .foregroundStyle(MagpieTheme.textPrimary)
-                                Text(found.server.commandLine)
+                                Text(MagpiePrivacyMask.maskSensitiveURL(found.server.commandLine))
                                     .font(.system(size: 10.5, design: .monospaced))
                                     .foregroundStyle(MagpieTheme.textMuted)
                                     .lineLimit(1)
@@ -1069,6 +1094,9 @@ struct LibraryInstructionsSection: View {
 
     private var instructions: LibraryInstructionsDTO? { viewModel.library?.instructions }
     private var instructionAgentList: [LibraryInstructionsAgentDTO] { instructions?.agents ?? [] }
+    private var isInstructionsDirty: Bool {
+        viewModel.instructionsDraft != (instructions?.shared ?? "")
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -1083,20 +1111,32 @@ struct LibraryInstructionsSection: View {
                             .font(.caption.weight(.semibold))
                     }
                     .buttonStyle(MagpiePrimaryButtonStyle(tint: MagpieTheme.accent))
-                    .disabled(viewModel.isWorking)
+                    .disabled(viewModel.isWorking || !isInstructionsDirty)
+                    .opacity(isInstructionsDirty ? 1 : 0.45)
                 }
 
-                TextEditor(text: $viewModel.instructionsDraft)
-                    .font(.system(size: 12, design: .monospaced))
-                    .scrollContentBackground(.hidden)
-                    .frame(minHeight: 165)
-                    .padding(10)
-                    .background(MagpieTheme.cardSecondary)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .stroke(MagpieTheme.borderSubtle, lineWidth: 1)
-                    )
+                ZStack(alignment: .topLeading) {
+                    TextEditor(text: $viewModel.instructionsDraft)
+                        .font(.system(size: 12.5, design: .monospaced))
+                        .scrollContentBackground(.hidden)
+                        .frame(minHeight: 165)
+
+                    if viewModel.instructionsDraft.isEmpty {
+                        Text(String(localized: "输入跨 Agent 共享的全局指令（自动同步至 CLAUDE.md / AGENTS.md / GEMINI.md）…"))
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(MagpieTheme.textMuted.opacity(0.8))
+                            .padding(.top, 8)
+                            .padding(.leading, 5)
+                            .allowsHitTesting(false)
+                    }
+                }
+                .padding(10)
+                .background(MagpieTheme.cardSecondary)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .stroke(MagpieTheme.borderSubtle, lineWidth: 1)
+                )
             }
             .magpieCard()
 

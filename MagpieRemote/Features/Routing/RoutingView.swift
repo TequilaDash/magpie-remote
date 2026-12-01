@@ -68,7 +68,8 @@ struct RoutingView: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 10)
-                .padding(.bottom, 24)
+                .padding(.bottom, 28)
+                .magpieReadableContent()
             }
             .magpiePageBackground()
             .navigationTitle(String(localized: "路由"))
@@ -85,19 +86,9 @@ struct RoutingView: View {
                             Image(systemName: maskAccounts ? "eye.slash.fill" : "eye")
                                 .font(.system(size: 12, weight: .semibold))
                             Text(maskAccounts ? String(localized: "已打码") : String(localized: "隐藏账号"))
-                                .font(.system(size: 11.5, weight: .medium))
+                                .font(.system(size: 12, weight: .semibold))
                         }
-                        .foregroundStyle(maskAccounts ? MagpieTheme.accent : MagpieTheme.textSecondary)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(
-                            Capsule()
-                                .fill(maskAccounts ? MagpieTheme.accent.opacity(0.14) : MagpieTheme.card)
-                        )
-                        .overlay(
-                            Capsule()
-                                .stroke(maskAccounts ? MagpieTheme.accent.opacity(0.3) : MagpieTheme.borderSubtle, lineWidth: 0.8)
-                        )
+                        .foregroundStyle(maskAccounts ? MagpieTheme.accent : MagpieTheme.textPrimary)
                     }
                     .accessibilityLabel(String(localized: "截图脱敏模式"))
                 }
@@ -211,7 +202,7 @@ struct RoutingView: View {
                         Task { await viewModel.selectDay(nil, client: client) }
                     }
                 } label: {
-                    Label(String(localized: "实时流 (Live)"), systemImage: viewModel.selectedDay == nil ? "checkmark" : "")
+                    Label(String(localized: "实时流"), systemImage: viewModel.selectedDay == nil ? "checkmark" : "")
                 }
 
                 if !viewModel.availableDays.isEmpty {
@@ -231,7 +222,7 @@ struct RoutingView: View {
                     Circle()
                         .fill(viewModel.selectedDay == nil ? MagpieTheme.green : MagpieTheme.accent)
                         .frame(width: 6, height: 6)
-                    Text(viewModel.selectedDay ?? String(localized: "实时流 (Live)"))
+                    Text(viewModel.selectedDay ?? String(localized: "实时流"))
                         .font(.system(size: 11.5, weight: .semibold, design: viewModel.selectedDay != nil ? .monospaced : .default))
                         .foregroundStyle(MagpieTheme.textPrimary)
                     Image(systemName: "chevron.up.chevron.down")
@@ -375,7 +366,7 @@ struct RoutingView: View {
                         Image(systemName: "arrow.triangle.swap")
                             .font(.system(size: 9.5, weight: .bold))
                             .foregroundStyle(MagpieTheme.amber)
-                        Text(String(localized: "改派转移至: \(RoutingFormat.maskString(moved.to ?? "备用渠道", isMasked: maskAccounts))"))
+                        Text(String(localized: "改派转移至: \(MagpiePrivacyMask.maskCompositeSubline(moved.to ?? "备用渠道", isMasked: maskAccounts))"))
                             .font(.system(size: 10.5, weight: .semibold))
                             .foregroundStyle(MagpieTheme.amber)
                         if let why = moved.why, !why.isEmpty {
@@ -404,12 +395,12 @@ struct RoutingView: View {
 
                 // 第三行：提供商与调用时间
                 HStack(spacing: 8) {
-                    Text(RoutingFormat.maskString(route.provider ?? "—", isMasked: maskAccounts))
+                    Text(MagpiePrivacyMask.maskCompositeSubline(route.provider ?? "—", isMasked: maskAccounts))
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(MagpieTheme.textSecondary)
 
                     if let keyName = route.callerKeyName, !keyName.isEmpty {
-                        Text(RoutingFormat.maskString(keyName, isMasked: maskAccounts))
+                        Text(MagpiePrivacyMask.maskAccount(keyName, isMasked: maskAccounts))
                             .font(.system(size: 9.5, design: .monospaced))
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1.5)
@@ -431,7 +422,7 @@ struct RoutingView: View {
                 HStack(spacing: 12) {
                     metricChip(title: String(localized: "耗时"), value: RoutingFormat.latency(route.millis))
                     if let ttft = route.ttft, ttft > 0 {
-                        metricChip(title: "TTFT", value: "\(ttft)ms")
+                        metricChip(title: "TTFT", value: RoutingFormat.latency(ttft))
                     }
                     if let speed = route.outputSpeed {
                         metricChip(title: String(localized: "速度"), value: String(format: "%.0f t/s", speed))
@@ -671,7 +662,7 @@ struct RoutingView: View {
                 .foregroundStyle(MagpieTheme.textPrimary)
                 .lineLimit(1)
 
-            Text(RoutingFormat.maskString(route.provider ?? "", isMasked: maskAccounts))
+            Text(MagpiePrivacyMask.maskCompositeSubline(route.provider ?? "", isMasked: maskAccounts))
                 .font(.system(size: 10.5))
                 .foregroundStyle(MagpieTheme.textMuted)
 
@@ -798,7 +789,7 @@ struct RoutingRouteDetailSheet: View {
                         .foregroundStyle(MagpieTheme.textPrimary)
 
                     HStack(spacing: 6) {
-                        Text(RoutingFormat.maskString(route.provider ?? "—", isMasked: isMasked))
+                        Text(MagpiePrivacyMask.maskCompositeSubline(route.provider ?? "—", isMasked: isMasked))
                         if let group = route.group {
                             Text("·")
                             Text(group.displayName)
@@ -918,7 +909,11 @@ struct RoutingRouteDetailSheet: View {
 
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 6) {
-                                Text(RoutingFormat.maskString(cand.displayLabel, isMasked: isMasked))
+                                Text(
+                                    (cand.who?.isEmpty == false)
+                                        ? MagpiePrivacyMask.maskAccount(cand.displayLabel, isMasked: isMasked)
+                                        : MagpiePrivacyMask.maskCompositeSubline(cand.displayLabel, isMasked: isMasked)
+                                )
                                     .font(.system(size: 13, weight: isTarget ? .bold : .medium))
                                     .foregroundStyle(MagpieTheme.textPrimary)
 

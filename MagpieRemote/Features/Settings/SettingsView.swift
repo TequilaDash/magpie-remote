@@ -125,6 +125,8 @@ struct SettingsPageContent: View {
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 14)
+            .padding(.bottom, 28)
+            .magpieReadableContent()
         }
         .magpiePageBackground()
         .navigationTitle(String(localized: "设置"))
@@ -538,7 +540,7 @@ private struct SettingsAppearanceSectionView: View {
             )
             SettingsRowDividerView()
             SettingsFieldRowView(
-                title: String(localized: "时区 (Time Zone)"),
+                title: String(localized: "时区"),
                 subtitle: String(localized: "例如 Asia/Shanghai；留空跟随服务器系统时区"),
                 icon: "clock.badge.checkmark",
                 tint: MagpieTheme.cyan,
@@ -648,8 +650,8 @@ private struct SettingsUsageSectionView: View {
             )
             SettingsRowDividerView()
             SettingsIntPickerRowView(
-                title: String(localized: "一天从几点开始"),
-                subtitle: String(localized: "用量图表与每日额度的切分时间"),
+                title: String(localized: "每日统计切分时间"),
+                subtitle: String(localized: "用量图表与每日额度的切分整点"),
                 icon: "clock.fill",
                 tint: MagpieTheme.cyan,
                 selection: SettingsBindings.int(from: settings, key: "dayStart", fallback: 0, onSet: onUpdateInt),
@@ -673,8 +675,8 @@ private struct SettingsUsageSectionView: View {
             )
             SettingsRowDividerView()
             SettingsToggleRowView(
-                title: String(localized: "In 列不含缓存"),
-                subtitle: String(localized: "Requests 列表的 In 列仅统计未命中缓存的输入 Token"),
+                title: String(localized: "输入列不含缓存"),
+                subtitle: String(localized: "请求明细的输入列仅统计未命中缓存的 Token"),
                 icon: "tray.and.arrow.down",
                 tint: MagpieTheme.accent,
                 isOn: SettingsBindings.bool(from: settings, key: "inUncached", fallback: false, onSet: onUpdateBool)
@@ -1003,7 +1005,7 @@ private struct SettingsCodexGatewayModelsSubgroup: View {
         }
         SettingsRowDividerView()
         SettingsNavRowView(
-            title: String(localized: "Agent 与订阅调优…"),
+            title: String(localized: "Agent 与订阅调优"),
             subtitle: String(localized: "Claude 出口白名单、Codex 额度重置规则、各 Agent 压缩阈值"),
             icon: "tuningfork",
             tint: MagpieTheme.purple,
@@ -1206,7 +1208,7 @@ private struct SettingsObservabilitySectionView: View {
             SettingsRowDividerView()
             SettingsStringPickerRowView(
                 title: String(localized: "Trace 内容"),
-                subtitle: String(localized: "是否随 Trace 导出请求与回复正文"),
+                subtitle: String(localized: "随链路导出请求与回复正文的粒度"),
                 icon: "text.alignleft",
                 tint: MagpieTheme.cyan,
                 selection: Binding(
@@ -1296,8 +1298,8 @@ private struct SettingsBackupSectionView: View {
     var body: some View {
         SettingsSectionContainer(String(localized: "备份与恢复"), icon: "externaldrive.fill", tint: MagpieTheme.cyan) {
             SettingsNavRowView(
-                title: String(localized: "导出备份到服务器…"),
-                subtitle: String(localized: "打包 Provider、Profiles、Agents 与库设置，写入 magpie 所在机器的 Downloads"),
+                title: String(localized: "导出备份到服务器"),
+                subtitle: String(localized: "打包提供方、方案快照、Agent 与知识库设置，写入服务器 Downloads 目录"),
                 icon: "square.and.arrow.up.on.square.fill",
                 tint: MagpieTheme.cyan,
                 verticalPadding: 13,
@@ -1330,10 +1332,10 @@ private struct SettingsDavsyncSectionView: View {
                 HStack(spacing: 12) {
                     SettingsGlyphView(icon: "arrow.triangle.2.circlepath", tint: MagpieTheme.purple)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(String(localized: "WebDAV 同步设置…"))
+                        Text(String(localized: "WebDAV 同步设置"))
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(MagpieTheme.textPrimary)
-                        Text(String(localized: "把 Provider、Profiles 等备份到 WebDAV 服务器，并在多台电脑间同步"))
+                        Text(String(localized: "将提供方与方案快照备份到 WebDAV 服务器并在多设备间同步"))
                             .font(.caption2)
                             .foregroundStyle(MagpieTheme.textMuted)
                             .fixedSize(horizontal: false, vertical: true)
@@ -1428,8 +1430,8 @@ private struct SettingsAboutSectionView: View {
                 selection: SettingsBindings.string(from: settings, key: "updateChannel", fallback: "", onSet: onUpdateString),
                 options: [
                     ("", String(localized: "全部版本")),
-                    ("daily", "Daily"),
-                    ("stable", "Stable")
+                    ("daily", String(localized: "每日构建")),
+                    ("stable", String(localized: "稳定版"))
                 ]
             )
             SettingsRowDividerView()
@@ -1652,6 +1654,7 @@ private struct SettingsGlyphView: View {
             Image(systemName: icon)
                 .font(.system(size: 12.5, weight: .semibold))
                 .foregroundStyle(tint)
+                .environment(\.locale, Locale(identifier: "en_US"))
         }
     }
 }
@@ -1777,6 +1780,7 @@ struct SettingsStringPickerRowView: View {
 
     var body: some View {
         let effectiveOptions = Self.resolvedOptions(options, current: selection.wrappedValue)
+        let currentLabel = effectiveOptions.first(where: { $0.0 == selection.wrappedValue })?.1 ?? selection.wrappedValue
         HStack(spacing: 12) {
             SettingsGlyphView(icon: icon, tint: tint)
 
@@ -1793,14 +1797,25 @@ struct SettingsStringPickerRowView: View {
 
             Spacer(minLength: 8)
 
-            Picker("", selection: selection) {
-                ForEach(effectiveOptions, id: \.0) { item in
-                    Text(item.1).tag(item.0)
+            Menu {
+                Picker("", selection: selection) {
+                    ForEach(effectiveOptions, id: \.0) { item in
+                        Text(item.1).tag(item.0)
+                    }
                 }
+            } label: {
+                HStack(spacing: 4) {
+                    Text(currentLabel)
+                        .font(.subheadline.weight(.medium))
+                        .lineLimit(1)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.system(size: 10, weight: .semibold))
+                }
+                .foregroundStyle(MagpieTheme.textSecondary)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(MagpieTheme.pill, in: Capsule())
             }
-            .pickerStyle(.menu)
-            .labelsHidden()
-            .tint(MagpieTheme.textSecondary)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
@@ -1830,6 +1845,7 @@ struct SettingsIntPickerRowView: View {
 
     var body: some View {
         let effectiveOptions = Self.resolvedOptions(options, current: selection.wrappedValue)
+        let currentLabel = effectiveOptions.first(where: { $0.0 == selection.wrappedValue })?.1 ?? "\(selection.wrappedValue)"
         HStack(spacing: 12) {
             SettingsGlyphView(icon: icon, tint: tint)
 
@@ -1846,14 +1862,25 @@ struct SettingsIntPickerRowView: View {
 
             Spacer(minLength: 8)
 
-            Picker("", selection: selection) {
-                ForEach(effectiveOptions, id: \.0) { item in
-                    Text(item.1).tag(item.0)
+            Menu {
+                Picker("", selection: selection) {
+                    ForEach(effectiveOptions, id: \.0) { item in
+                        Text(item.1).tag(item.0)
+                    }
                 }
+            } label: {
+                HStack(spacing: 4) {
+                    Text(currentLabel)
+                        .font(.subheadline.weight(.medium))
+                        .lineLimit(1)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.system(size: 10, weight: .semibold))
+                }
+                .foregroundStyle(MagpieTheme.textSecondary)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(MagpieTheme.pill, in: Capsule())
             }
-            .pickerStyle(.menu)
-            .labelsHidden()
-            .tint(MagpieTheme.textSecondary)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
@@ -2136,11 +2163,11 @@ struct BackupExportSheet: View {
                 }
 
                 Section {
-                    Toggle(String(localized: "包含 Provider 的 Key"), isOn: $includeKeys)
-                    Toggle(String(localized: "包含订阅登录（sign-ins）"), isOn: $includeSignIns)
+                    Toggle(String(localized: "包含提供方密钥"), isOn: $includeKeys)
+                    Toggle(String(localized: "包含订阅登录状态"), isOn: $includeSignIns)
                     Toggle(String(localized: "包含用量历史"), isOn: $includeUsage)
                 } footer: {
-                    Text(String(localized: "备份写入 magpie 所在机器的 Downloads 文件夹；完成后会显示路径。"))
+                    Text(String(localized: "备份写入服务器 Downloads 文件夹；完成后显示保存路径。"))
                 }
 
                 if let errorMessage {
@@ -2175,7 +2202,7 @@ struct BackupExportSheet: View {
             }
         }
         .interactiveDismissDisabled(working)
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.height(430), .medium, .large])
     }
 
     private func export() {

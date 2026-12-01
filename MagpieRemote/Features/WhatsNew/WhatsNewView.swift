@@ -17,12 +17,12 @@ struct WhatsNewView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 32) {
+            VStack(spacing: 24) {
                 headerSection
                 featureListSection
             }
-            .padding(.top, showsCloseButton ? 52 : 44)
-            .padding(.bottom, 28)
+            .padding(.top, showsCloseButton ? 30 : 28)
+            .padding(.bottom, 36)
             .padding(.horizontal, 24)
         }
         .background(Color(uiColor: .systemBackground).ignoresSafeArea())
@@ -80,7 +80,7 @@ struct WhatsNewView: View {
     // MARK: - 中部特性列表
 
     private var featureListSection: some View {
-        VStack(alignment: .leading, spacing: 20) {
+        VStack(alignment: .leading, spacing: 16) {
             ForEach(Array(release.features.enumerated()), id: \.element.id) { index, feature in
                 WhatsNewFeatureRow(feature: feature)
                     .opacity(isVisible ? 1 : 0)

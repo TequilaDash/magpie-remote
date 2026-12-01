@@ -120,7 +120,8 @@ struct GroupsView: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
-                .padding(.bottom, 24)
+                .padding(.bottom, 28)
+                .magpieReadableContent()
             }
             .magpiePageBackground()
             .searchable(text: $searchText, prompt: String(localized: "搜索路由组名称或标识…"))
@@ -323,7 +324,7 @@ struct GroupsView: View {
             )
 
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 10) {
+                HStack(alignment: .top, spacing: 10) {
                     ForEach(viewModel.templates) { template in
                         Button {
                             addTemplate(template)
@@ -336,17 +337,21 @@ struct GroupsView: View {
                                     Text(templateName(template.kind))
                                         .font(.system(size: 12.5, weight: .semibold))
                                         .foregroundStyle(MagpieTheme.textPrimary)
+                                        .lineLimit(1)
                                 }
-                                Text(template.group.name)
+                                Text(templateSubtitle(template))
                                     .font(.caption2)
                                     .foregroundStyle(MagpieTheme.textSecondary)
                                     .lineLimit(2)
                                     .multilineTextAlignment(.leading)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                Spacer(minLength: 0)
                                 Text(String(localized: "\(template.group.members?.count ?? 0) 个成员"))
                                     .font(.system(size: 9.5, design: .monospaced))
                                     .foregroundStyle(MagpieTheme.textMuted)
                             }
-                            .frame(width: 150, alignment: .leading)
+                            .frame(width: 168, alignment: .leading)
+                            .frame(minHeight: 84, alignment: .topLeading)
                             .magpieCard(padding: 12)
                         }
                         .buttonStyle(MagpiePressableStyle())
@@ -378,6 +383,18 @@ struct GroupsView: View {
         case "fast": return String(localized: "最快优先")
         case "even": return String(localized: "均匀分摊")
         default: return kind.capitalized
+        }
+    }
+
+    private func templateSubtitle(_ template: GroupTemplateDTO) -> String {
+        switch template.kind {
+        case "smart": return String(localized: "复杂任务走强模型，简单任务走轻量模型")
+        case "thrifty": return String(localized: "优先使用低价或免费额度节点")
+        case "steady": return String(localized: "多节点顺序兜底，遇限流自动切换")
+        case "plan": return String(localized: "强模型负责规划，高性价比模型执行")
+        case "fast": return String(localized: "优先发往首字响应最快的节点")
+        case "even": return String(localized: "在多个可用节点间均匀分摊请求")
+        default: return template.group.name
         }
     }
 

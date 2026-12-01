@@ -890,13 +890,13 @@ enum RoutingFormat {
 
     static func strategyName(_ value: String?) -> String {
         switch value {
-        case "smart": return String(localized: "智能 (Smart)")
-        case "order": return String(localized: "按序 (Order)")
-        case "rotate": return String(localized: "轮询 (Rotate)")
-        case "usage": return String(localized: "少用优先 (Usage)")
-        case "pace": return String(localized: "节奏优先 (Pace)")
-        case "weight": return String(localized: "加权 (Weight)")
-        case "fast", "fastest", "speed": return String(localized: "测速优先 (Fast)")
+        case "smart": return String(localized: "智能")
+        case "order": return String(localized: "顺序故障转移")
+        case "rotate": return String(localized: "轮询")
+        case "usage": return String(localized: "用量最少")
+        case "pace": return String(localized: "到期前用完")
+        case "weight": return String(localized: "按权重")
+        case "fast", "fastest", "speed": return String(localized: "速度优先")
         default: return value ?? "—"
         }
     }
