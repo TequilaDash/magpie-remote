@@ -14,6 +14,11 @@ final class WhatsNewTests: XCTestCase {
     }
 
     func testExactVersionResolutionAndNormalization() throws {
+        let latest = try XCTUnwrap(WhatsNewCatalog.resolve(version: "v0.2.9", platform: .mobile))
+        XCTAssertEqual(latest.version, "0.2.9")
+        XCTAssertEqual(latest.displayVersion, "0.2.9")
+        XCTAssertEqual(latest.features.count, 4)
+
         let resolved = try XCTUnwrap(WhatsNewCatalog.resolve(version: "v0.2.7", platform: .mobile))
         XCTAssertEqual(resolved.version, "0.2.7")
         XCTAssertEqual(resolved.displayVersion, "0.2.7")
@@ -28,7 +33,7 @@ final class WhatsNewTests: XCTestCase {
 
     func testUnknownVersionFallsBackToLatestReleasePreservingDisplayVersion() throws {
         let resolved = try XCTUnwrap(WhatsNewCatalog.resolve(version: "0.9.0", platform: .mobile))
-        XCTAssertEqual(resolved.version, "0.2.7")
+        XCTAssertEqual(resolved.version, "0.2.9")
         XCTAssertEqual(resolved.displayVersion, "0.9.0")
         XCTAssertEqual(resolved.releaseNotesURL, WhatsNewCatalog.fallbackReleaseNotesURL)
         XCTAssertFalse(resolved.features.isEmpty)

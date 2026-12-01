@@ -66,7 +66,7 @@ struct UsageView: View {
                 .padding(.bottom, 24)
             }
             .magpiePageBackground()
-            .navigationTitle(String(localized: "Usage"))
+            .navigationTitle(String(localized: "用量"))
             .toolbarBackground(.ultraThinMaterial, for: .navigationBar)
             .navigationBarTitleDisplayMode(.large)
             .toolbar {
@@ -228,7 +228,7 @@ struct UsageView: View {
                 }
             }
             .sheet(item: $selectedRequest) { row in
-                UsageRequestDetailSheet(row: row, isMasked: maskAccounts)
+                UsageRequestDetailSheet(row: row, isMasked: maskAccounts, currency: app.currency)
             }
         }
     }
@@ -336,7 +336,7 @@ struct UsageView: View {
                             Text("≈")
                                 .font(.system(size: 10, weight: .bold))
                                 .foregroundStyle(MagpieTheme.green)
-                            Text(usage.formattedCost)
+                            Text(usage.formattedCost(in: app.currency))
                                 .font(.system(size: 12, weight: .bold, design: .rounded))
                                 .foregroundStyle(MagpieTheme.green)
                         }
@@ -390,7 +390,7 @@ struct UsageView: View {
             }
             if let groups = usage.models, !groups.isEmpty {
                 groupCard(
-                    String(localized: "Models"),
+                    String(localized: "模型"),
                     icon: "cpu.fill",
                     tint: MagpieTheme.purple,
                     groups: groups,
@@ -408,7 +408,7 @@ struct UsageView: View {
             }
             if let groups = usage.callerKeys, !groups.isEmpty {
                 groupCard(
-                    String(localized: "Gateway Keys"),
+                    String(localized: "网关密钥"),
                     icon: "key.fill",
                     tint: MagpieTheme.amber,
                     groups: groups,
@@ -662,8 +662,8 @@ struct UsageView: View {
         }
         .padding(11)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(MagpieTheme.card)
         .magpieLiquidSurface(cornerRadius: 14)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .stroke(MagpieTheme.borderSubtle, lineWidth: 0.8)
@@ -683,9 +683,9 @@ struct UsageView: View {
                 )
                 MetricCard(
                     title: String(localized: "预估费用"),
-                    value: usage.formattedCost,
+                    value: usage.formattedCost(in: app.currency),
                     sub: usage.unpriced == nil ? nil : String(localized: "\(usage.unpriced!) 未定价调用"),
-                    icon: "dollarsign.circle.fill",
+                    icon: app.currency.circleFillIcon,
                     color: MagpieTheme.green
                 )
             }
@@ -805,7 +805,7 @@ struct UsageView: View {
                                         .font(.system(size: 11.5, weight: .bold, design: .monospaced))
                                         .foregroundStyle(MagpieTheme.textPrimary)
                                     HStack(spacing: 4) {
-                                        Text("\(group.calls ?? 0) 次 · \(group.formattedCost)")
+                                        Text("\(group.calls ?? 0) 次 · \(group.formattedCost(in: app.currency))")
                                         if let tps = group.effectiveTPS, tps > 0 {
                                             Text(String(format: "· %.0f tok/s", tps))
                                                 .foregroundStyle(MagpieTheme.cyan)
@@ -1095,13 +1095,13 @@ struct UsageView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(10)
-                .background(MagpieTheme.card)
                 .magpieLiquidSurface(cornerRadius: 12)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
 
                 // 请求数与成功率 (附带可点击过滤按钮)
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
-                        Text(String(localized: "Requests"))
+                        Text(String(localized: "请求"))
                             .font(.system(size: 10.5, weight: .medium))
                             .foregroundStyle(MagpieTheme.textMuted)
                         Spacer()
@@ -1158,8 +1158,8 @@ struct UsageView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(10)
-                .background(MagpieTheme.card)
                 .magpieLiquidSurface(cornerRadius: 12)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
 
             // 第二排：预估费用与缓存命中率
@@ -1169,7 +1169,7 @@ struct UsageView: View {
                     Text(String(localized: "预估花费"))
                         .font(.system(size: 10.5, weight: .medium))
                         .foregroundStyle(MagpieTheme.textMuted)
-                    Text(cost != nil ? String(format: "$%.2f", cost!) : "—")
+                    Text(app.currency.formatOptionalSummary(cost))
                         .font(.system(size: 17, weight: .bold, design: .rounded))
                         .foregroundStyle(MagpieTheme.green)
                     Text(String(localized: "有效定价模型"))
@@ -1178,8 +1178,8 @@ struct UsageView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(10)
-                .background(MagpieTheme.card)
                 .magpieLiquidSurface(cornerRadius: 12)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
 
                 // 缓存命中率 (带进度槽)
                 VStack(alignment: .leading, spacing: 4) {
@@ -1203,8 +1203,8 @@ struct UsageView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(10)
-                .background(MagpieTheme.card)
                 .magpieLiquidSurface(cornerRadius: 12)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
         }
     }
@@ -1541,7 +1541,7 @@ struct UsageView: View {
         let tokens = cell.day?.tokens ?? 0
         let cost = cell.day?.cost
         return String(localized: "\(cell.date)\n\(calls) 请求 · \(UsageDTO.formatTokens(tokens)) tokens") +
-            (cost.map { String(format: " · $%.2f", $0) } ?? "")
+            (cost.map { " · \(app.currency.formatSummary($0))" } ?? "")
     }
 
     // MARK: - 账本请求列表 (Ledger List)
@@ -1598,8 +1598,8 @@ struct UsageView: View {
                         .foregroundStyle(MagpieTheme.accent)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 12)
-                        .background(MagpieTheme.card)
                         .magpieLiquidSurface(cornerRadius: 12)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
                     .buttonStyle(.plain)
                     .disabled(viewModel.isLedgerLoading)
@@ -1707,7 +1707,7 @@ struct UsageView: View {
 
                     Spacer()
 
-                    Text(row.formattedCost)
+                    Text(row.formattedCost(in: app.currency))
                         .font(.system(size: 12, weight: .bold, design: .monospaced))
                         .foregroundStyle(MagpieTheme.green)
 
@@ -1741,7 +1741,7 @@ struct UsageView: View {
                 kpiDivider
                 kpi(String(localized: "总 Tokens"), UsageDTO.formatTokens(viewModel.sessionTokenTotal), tint: MagpieTheme.purple)
                 kpiDivider
-                kpi(String(localized: "总费用"), String(format: "$%.2f", viewModel.sessionCostTotal), tint: MagpieTheme.green)
+                kpi(String(localized: "总费用"), app.currency.formatSummary(viewModel.sessionCostTotal), tint: MagpieTheme.green)
             }
             .magpieCard(padding: 12)
 
@@ -1783,7 +1783,7 @@ struct UsageView: View {
                 Spacer()
 
                 VStack(alignment: .trailing, spacing: 2) {
-                    Text(String(format: "$%.3f", session.cost ?? 0.0))
+                    Text(session.formattedCost(in: app.currency))
                         .font(.system(size: 12, weight: .bold, design: .monospaced))
                         .foregroundStyle(MagpieTheme.green)
                     Text("\(session.formattedTokens) tokens")
@@ -1841,7 +1841,7 @@ struct UsageView: View {
     private func tuneSection(_ tune: TuneStateDTO) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             MagpieSectionLabel(
-                title: "Tuned for you",
+                title: String(localized: "专属调优建议"),
                 detail: String(localized: "按最近 \(tune.days ?? 30) 天你自己的调用推算")
             )
 
@@ -2143,6 +2143,7 @@ private struct TokenDistributionChart: View {
 private struct UsageRequestDetailSheet: View {
     let row: UsageLedgerRowDTO
     var isMasked: Bool = false
+    var currency: MagpieCurrency = .usd
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -2181,7 +2182,7 @@ private struct UsageRequestDetailSheet: View {
                             divider
                             metric(String(localized: "缓存"), UsageDTO.formatTokens((row.cacheRead ?? 0) + (row.cacheWrite ?? 0)))
                             divider
-                            metric(String(localized: "费用"), row.formattedCost)
+                            metric(String(localized: "费用"), row.formattedCost(in: currency))
                         }
                     }
                     .magpieCard()

@@ -122,6 +122,44 @@ enum WhatsNewCatalog {
     static func allReleases() -> [WhatsNewRelease] {
         [
             WhatsNewRelease(
+                version: "0.2.9",
+                releaseNotesURL: URL(string: "https://github.com/zxfccmm4/magpie-remote/releases/tag/v0.2.9")!,
+                features: [
+                    WhatsNewFeature(
+                        id: "0.2.9-env",
+                        symbolName: "key.horizontal.fill",
+                        accentColor: .indigo,
+                        title: String(localized: "全链路环境变量管理"),
+                        summary: String(localized: "支持共享环境变量、Agent 级变量开关、.env 批量导入以及 MCP / Provider 密文键值编辑。"),
+                        platform: .all
+                    ),
+                    WhatsNewFeature(
+                        id: "0.2.9-library-automation",
+                        symbolName: "sparkles.rectangle.stack.fill",
+                        accentColor: .purple,
+                        title: String(localized: "规则、斜杠命令、子代理与 Hooks"),
+                        summary: String(localized: "Library 新增共享规则、斜杠命令导入、自定义子代理与生命周期 Hooks 全套编排。"),
+                        platform: .all
+                    ),
+                    WhatsNewFeature(
+                        id: "0.2.9-mcp-rtk",
+                        symbolName: "server.rack",
+                        accentColor: .teal,
+                        title: String(localized: "MCP 诊断与省 Token 增强"),
+                        summary: String(localized: "支持 MCP 服务启停、实时工具探测、${VAR} 变量引用以及 RTK / billion-context 一键安装升级。"),
+                        platform: .all
+                    ),
+                    WhatsNewFeature(
+                        id: "0.2.9-telemetry-sessions",
+                        symbolName: "shield.lefthalf.filled",
+                        accentColor: .green,
+                        title: String(localized: "Agent 遥测控制与子代理会话汇总"),
+                        summary: String(localized: "支持按 Agent 或全局关闭遥测，并完整呈现包含子代理在内的会话 Token 与费用总额。"),
+                        platform: .all
+                    ),
+                ]
+            ),
+            WhatsNewRelease(
                 version: "0.2.7",
                 releaseNotesURL: URL(string: "https://github.com/zxfccmm4/magpie-remote/releases/tag/v0.2.7")!,
                 features: [

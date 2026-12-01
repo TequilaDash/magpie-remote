@@ -124,7 +124,7 @@ struct GroupsView: View {
             }
             .magpiePageBackground()
             .searchable(text: $searchText, prompt: String(localized: "搜索路由组名称或标识…"))
-            .navigationTitle(String(localized: "Routing Groups"))
+            .navigationTitle(String(localized: "路由组"))
             .toolbarBackground(.ultraThinMaterial, for: .navigationBar)
             .navigationDestination(for: String.self) { ref in
                 GroupDetailView(groupRef: ref, viewModel: viewModel)

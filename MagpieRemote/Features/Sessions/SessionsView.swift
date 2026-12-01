@@ -38,11 +38,11 @@ struct SessionsView: View {
     }
 
     private var totalTokens: Int {
-        filteredSessions.reduce(0) { $0 + ($1.input ?? 0) + ($1.output ?? 0) }
+        filteredSessions.reduce(0) { $0 + $1.totalTokens }
     }
 
     private var totalCost: Double {
-        filteredSessions.reduce(0) { $0 + ($1.cost ?? 0) }
+        filteredSessions.reduce(0) { $0 + $1.effectiveCost }
     }
 
     var body: some View {
@@ -80,7 +80,7 @@ struct SessionsView: View {
                             LazyVStack(spacing: 10) {
                                 ForEach(filteredSessions) { session in
                                     NavigationLink(value: session) {
-                                        SessionCard(session: session)
+                                        SessionCard(session: session, currency: app.currency)
                                     }
                                     .buttonStyle(.plain)
                                     .matchedTransitionSource(id: session.id, in: zoomNamespace)
@@ -107,7 +107,7 @@ struct SessionsView: View {
                     await viewModel.searchSaid(client: client, query: q, agent: selectedAgent)
                 }
             }
-            .navigationTitle(String(localized: "Sessions"))
+            .navigationTitle(String(localized: "会话"))
             .toolbarBackground(.ultraThinMaterial, for: .navigationBar)
             .navigationDestination(for: SessionDTO.self) { session in
                 SessionDetailView(session: session)
@@ -162,7 +162,7 @@ struct SessionsView: View {
             divider
             sessionStat(String(localized: "Tokens"), UsageDTO.formatTokens(totalTokens), tint: MagpieTheme.purple)
             divider
-            sessionStat(String(localized: "费用"), String(format: "$%.2f", totalCost), tint: MagpieTheme.green)
+            sessionStat(String(localized: "费用"), app.currency.formatSummary(totalCost), tint: MagpieTheme.green)
             divider
             sessionStat(String(localized: "Agents"), "\(agents.count)", tint: MagpieTheme.cyan)
         }
@@ -297,6 +297,7 @@ struct SessionsView: View {
 // MARK: - 原版风格 Session 卡片
 private struct SessionCard: View {
     let session: SessionDTO
+    var currency: MagpieCurrency = .usd
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -332,11 +333,20 @@ private struct SessionCard: View {
                 .foregroundStyle(MagpieTheme.textMuted)
 
                 HStack(spacing: 4) {
-                    Image(systemName: "dollarsign")
-                    Text(session.formattedCost)
+                    Image(systemName: currency.signIcon)
+                    Text(session.formattedCost(in: currency))
                 }
                 .font(.caption2.weight(.medium))
                 .foregroundStyle(MagpieTheme.green)
+
+                if session.subagentCount > 0 {
+                    HStack(spacing: 3) {
+                        Image(systemName: "person.2.wave.2")
+                        Text("\(session.subagentCount)")
+                    }
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(MagpieTheme.cyan)
+                }
 
                 Spacer()
 
@@ -446,6 +456,15 @@ private struct SessionDetailView: View {
                         exportToServer(onlySaid: true)
                     } label: {
                         Label(String(localized: "导出纯对话到 Downloads"), systemImage: "doc.text")
+                    }
+
+                    if let resume = session.resume, !resume.isEmpty {
+                        Button {
+                            UIPasteboard.general.string = resume
+                            MagpieHaptics.success()
+                        } label: {
+                            Label(String(localized: "复制恢复命令"), systemImage: "terminal")
+                        }
                     }
 
                     if let carry = session.carry, !carry.isEmpty {
@@ -594,7 +613,7 @@ private struct SessionDetailView: View {
             HStack {
                 metricCol(title: String(localized: "总消耗"), value: session.formattedTokens, color: MagpieTheme.accent)
                 Spacer()
-                metricCol(title: String(localized: "预估费用"), value: session.formattedCost, color: MagpieTheme.green)
+                metricCol(title: String(localized: "预估费用"), value: session.formattedCost(in: app.currency), color: MagpieTheme.green)
                 Spacer()
                 if let last = session.last {
                     metricCol(title: String(localized: "时间"), value: String(last.prefix(10)), color: MagpieTheme.textMuted)

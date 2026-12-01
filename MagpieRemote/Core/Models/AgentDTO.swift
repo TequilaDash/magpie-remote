@@ -32,6 +32,14 @@ struct AgentDTO: Codable, Sendable, Identifiable, Hashable {
     var joined: Bool?
     /// Codex 的 ChatGPT 额度用尽、暂时以 magpie 为提供方。
     var appOut: JSONValue?
+    /// 接入模式描述（如 `"failover"` 等）。
+    var through: String?
+    /// Agent 原生遥测配置状态（如写入配置文件的 `DISABLE_TELEMETRY` 等键值）。
+    var telemetry: TelemetryDTO?
+    /// Claude Desktop 独立应用隔离状态（`Claude Magpie`）。
+    var isolated: IsolatedDTO?
+    /// 仍在以旧配置运行的进程副本明细。
+    var staleCopies: [StaleCopyDTO]?
     /// 当前列出/展示的模型数量统计及菜单上限。
     var models: AgentModelCountDTO?
 
@@ -39,6 +47,23 @@ struct AgentDTO: Codable, Sendable, Identifiable, Hashable {
         var field: String?
         var want: String?
         var got: String?
+    }
+
+    struct TelemetryDTO: Codable, Sendable, Hashable {
+        var off: Bool?
+        var keys: [String]?
+        var file: String?
+    }
+
+    struct IsolatedDTO: Codable, Sendable, Hashable {
+        var on: Bool?
+        var claude: Bool?
+        var claudeDir: String?
+    }
+
+    struct StaleCopyDTO: Codable, Sendable, Hashable {
+        var kind: String?
+        var since: String?
     }
 }
 

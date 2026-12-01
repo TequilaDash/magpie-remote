@@ -23,9 +23,9 @@ enum AppPage: String, Hashable, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .agents: return String(localized: "Agents")
-        case .sessions: return String(localized: "Sessions")
-        case .library: return String(localized: "Library")
-        case .providers: return String(localized: "Providers")
+        case .sessions: return String(localized: "会话")
+        case .library: return String(localized: "知识库")
+        case .providers: return String(localized: "模型")
         case .routing: return String(localized: "路由历史")
         case .groups: return String(localized: "路由组")
         case .gateway: return String(localized: "网关")

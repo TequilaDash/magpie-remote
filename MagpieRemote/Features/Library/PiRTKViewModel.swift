@@ -50,6 +50,8 @@ struct RTKViewDTO: Codable, Sendable {
     var path: String?
     var version: String?
     var latest: String?
+    var url: String?
+    var install: String?
     var waiting: String?
     var waitingHas: String?
     var upgrade: String?
@@ -57,12 +59,13 @@ struct RTKViewDTO: Codable, Sendable {
     var pathDir: String?
     var pathLink: Bool?
     var offPath: Bool?
+    var restart: [String]?
     var agents: [RTKAgentDTO]?
     var gain: RTKGainDTO?
 
     enum CodingKeys: String, CodingKey {
-        case path, version, latest, waiting, waitingHas, upgrade, admin
-        case pathDir, pathLink, offPath, agents, gain
+        case path, version, latest, url, install, waiting, waitingHas, upgrade, admin
+        case pathDir, pathLink, offPath, restart, agents, gain
     }
 
     init(from decoder: Decoder) throws {
@@ -70,6 +73,8 @@ struct RTKViewDTO: Codable, Sendable {
         self.path = try? c.decodeIfPresent(String.self, forKey: .path)
         self.version = try? c.decodeIfPresent(String.self, forKey: .version)
         self.latest = try? c.decodeIfPresent(String.self, forKey: .latest)
+        self.url = try? c.decodeIfPresent(String.self, forKey: .url)
+        self.install = try? c.decodeIfPresent(String.self, forKey: .install)
         self.waiting = try? c.decodeIfPresent(String.self, forKey: .waiting)
         self.waitingHas = try? c.decodeIfPresent(String.self, forKey: .waitingHas)
         self.upgrade = try? c.decodeIfPresent(String.self, forKey: .upgrade)
@@ -77,16 +82,51 @@ struct RTKViewDTO: Codable, Sendable {
         self.pathDir = try? c.decodeIfPresent(String.self, forKey: .pathDir)
         self.pathLink = try? c.decodeIfPresent(Bool.self, forKey: .pathLink)
         self.offPath = try? c.decodeIfPresent(Bool.self, forKey: .offPath)
+        self.restart = try? c.decodeIfPresent([String].self, forKey: .restart)
         self.agents = try? c.decodeIfPresent([RTKAgentDTO].self, forKey: .agents)
         self.gain = try? c.decodeIfPresent(RTKGainDTO.self, forKey: .gain)
     }
 }
 
+/// 兼容 `0.1.5079+` (`{ id, name, icon, on }`) 与旧版 (`{ agent, on }`)。
 struct RTKAgentDTO: Codable, Sendable, Identifiable, Hashable {
     var agent: String
+    var name: String?
+    var icon: String?
     var on: Bool?
 
     var id: String { agent }
+    var displayName: String { (name?.isEmpty == false) ? name! : agent }
+    var displayIcon: String { (icon?.isEmpty == false) ? icon! : agent }
+
+    enum CodingKeys: String, CodingKey {
+        case id, agent, name, icon, on
+    }
+
+    init(agent: String, name: String? = nil, icon: String? = nil, on: Bool? = nil) {
+        self.agent = agent
+        self.name = name
+        self.icon = icon
+        self.on = on
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.agent = (try? c.decodeIfPresent(String.self, forKey: .id))
+            ?? (try? c.decodeIfPresent(String.self, forKey: .agent))
+            ?? ""
+        self.name = try? c.decodeIfPresent(String.self, forKey: .name)
+        self.icon = try? c.decodeIfPresent(String.self, forKey: .icon)
+        self.on = try? c.decodeIfPresent(Bool.self, forKey: .on)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(agent, forKey: .id)
+        try c.encodeIfPresent(name, forKey: .name)
+        try c.encodeIfPresent(icon, forKey: .icon)
+        try c.encodeIfPresent(on, forKey: .on)
+    }
 }
 
 struct RTKGainDTO: Codable, Sendable {
@@ -108,6 +148,7 @@ struct RTKGainDTO: Codable, Sendable {
 struct BiliViewDTO: Codable, Sendable {
     var path: String?
     var version: String?
+    var latest: String?
     var url: String?
     var install: String?
     var listErr: String?
@@ -115,14 +156,20 @@ struct BiliViewDTO: Codable, Sendable {
     var restart: [String]?
     var agents: [BiliAgentDTO]?
 
+    var hasUpdate: Bool {
+        guard let version, !version.isEmpty, let latest, !latest.isEmpty else { return false }
+        return version != latest
+    }
+
     enum CodingKeys: String, CodingKey {
-        case path, version, url, install, listErr, saved, restart, agents
+        case path, version, latest, url, install, listErr, saved, restart, agents
     }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.path = try? c.decodeIfPresent(String.self, forKey: .path)
         self.version = try? c.decodeIfPresent(String.self, forKey: .version)
+        self.latest = try? c.decodeIfPresent(String.self, forKey: .latest)
         self.url = try? c.decodeIfPresent(String.self, forKey: .url)
         self.install = try? c.decodeIfPresent(String.self, forKey: .install)
         self.listErr = try? c.decodeIfPresent(String.self, forKey: .listErr)
@@ -267,6 +314,25 @@ final class PiRTKViewModel {
         }
     }
 
+    func installRTK(client: MagpieAPIClient) async {
+        isWorking = true
+        errorMessage = nil
+        defer { isWorking = false }
+        do {
+            struct EmptyBody: Encodable {}
+            let resData = try await client.sendData(
+                try Endpoint.post("/api/library/rtk/install", body: EmptyBody()),
+                timeout: 300
+            )
+            if let updated = try? JSONDecoder().decode(RTKViewDTO.self, from: resData) {
+                rtk = updated
+            }
+            MagpieHaptics.success()
+        } catch {
+            errorMessage = (error as? APIError)?.errorDescription ?? error.localizedDescription
+        }
+    }
+
     func upgradeRTK(client: MagpieAPIClient) async {
         isWorking = true
         errorMessage = nil
@@ -343,6 +409,26 @@ final class PiRTKViewModel {
         do {
             let resData = try await client.sendData(
                 Endpoint.post("/api/library/bili/install"),
+                timeout: 300
+            )
+            if let updated = try? JSONDecoder().decode(BiliViewDTO.self, from: resData) {
+                bili = updated
+            }
+            MagpieHaptics.success()
+        } catch {
+            errorMessage = (error as? APIError)?.errorDescription ?? error.localizedDescription
+        }
+    }
+
+    /// 升级 billion-context（`POST /api/library/bili/update`）。
+    func updateBili(client: MagpieAPIClient) async {
+        isWorking = true
+        errorMessage = nil
+        defer { isWorking = false }
+        do {
+            struct EmptyBody: Encodable {}
+            let resData = try await client.sendData(
+                try Endpoint.post("/api/library/bili/update", body: EmptyBody()),
                 timeout: 300
             )
             if let updated = try? JSONDecoder().decode(BiliViewDTO.self, from: resData) {

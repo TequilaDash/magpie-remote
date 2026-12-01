@@ -40,6 +40,7 @@ struct SettingsDTO: Codable, Sendable, Hashable {
     var hideRequestText: Bool?
     var maskingPrint: String?
     var maskingSet: JSONValue?
+    var agentTelemetryOff: Bool?
 
     // 专属优化与状态
     var claudeCacheEnabled: Bool?
@@ -90,6 +91,8 @@ struct SettingsDTO: Codable, Sendable, Hashable {
 
     // 可观测性（OTLP 导出，官方 otel 插件）
     var otel: OtelSettingsDTO?
+    /// `/api/settings` 附带的美元→人民币汇率快照。
+    var fx: FXDTO?
 
     init(
         theme: String? = nil,
@@ -183,6 +186,7 @@ struct SettingsDTO: Codable, Sendable, Hashable {
         self.inUncached = try? container.decodeIfPresent(Bool.self, forKey: .inUncached)
         self.timeZone = try? container.decodeIfPresent(String.self, forKey: .timeZone)
         self.hideRequestText = try? container.decodeIfPresent(Bool.self, forKey: .hideRequestText)
+        self.agentTelemetryOff = try? container.decodeIfPresent(Bool.self, forKey: .agentTelemetryOff)
         self.claudeWaysOut = try? container.decodeIfPresent([String].self, forKey: .claudeWaysOut)
         self.codexResetDaysLeast = try? container.decodeIfPresent(Int.self, forKey: .codexResetDaysLeast)
         self.codexResetDaysMost = try? container.decodeIfPresent(Int.self, forKey: .codexResetDaysMost)
@@ -243,6 +247,7 @@ struct SettingsDTO: Codable, Sendable, Hashable {
         self.quotaReads = try? container.decodeIfPresent(String.self, forKey: .quotaReads)
         self.plainNames = try? container.decodeIfPresent(Bool.self, forKey: .plainNames)
         self.otel = try? container.decodeIfPresent(OtelSettingsDTO.self, forKey: .otel)
+        self.fx = try? container.decodeIfPresent(FXDTO.self, forKey: .fx)
     }
 
     enum CodingKeys: String, CodingKey {
@@ -250,7 +255,7 @@ struct SettingsDTO: Codable, Sendable, Hashable {
         case dayStart, quotaLeft, chineseUnits, contrast, inUncached, timeZone
         case lan, lanKeyId, gatewayConversations, proxyNow, proxySource, proxies
         case redact, redactPersonal, redactModel
-        case redactShape, redactModelName, redactModelDir, redactWordsAnyCase, hideRequestText, maskingPrint, maskingSet
+        case redactShape, redactModelName, redactModelDir, redactWordsAnyCase, hideRequestText, maskingPrint, maskingSet, agentTelemetryOff
         case claudeCacheEnabled = "claudeCache"
         case claudeAttributionOff = "claudeAttribution"
         case claudeAttributionRaw
@@ -263,7 +268,7 @@ struct SettingsDTO: Codable, Sendable, Hashable {
         case barkKeySet, barkServer, barkDaily, telegramChat, telegramSet, telegramAPI, discordSet, pushoverSet
         case awake = "keepAwake"
         case fullContext, codexAgentsV1, trayUsageEvery, quotaReads, plainNames, gpuRendering, inContainer
-        case otel
+        case otel, fx
     }
 }
 
@@ -367,6 +372,7 @@ extension SettingsDTO {
         case "chineseUnits": return chineseUnits
         case "inUncached": return inUncached
         case "hideRequestText": return hideRequestText
+        case "agentTelemetryOff": return agentTelemetryOff
         case "claudeCache": return claudeCacheEnabled
         case "claudeAttribution": return claudeAttributionOff.map { !$0 }
         case "claudeNoExtraUsage": return claudeNoExtraUsage

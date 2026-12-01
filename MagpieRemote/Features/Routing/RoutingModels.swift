@@ -863,12 +863,8 @@ enum RoutingFormat {
         return "\(count)"
     }
 
-    static func cost(_ value: Double?) -> String {
-        guard let value else { return "—" }
-        if value == 0 { return "$0" }
-        if value < 0.001 { return String(format: "$%.5f", value) }
-        if value < 0.01 { return String(format: "$%.4f", value) }
-        return String(format: "$%.3f", value)
+    static func cost(_ value: Double?, in currency: MagpieCurrency = .usd) -> String {
+        currency.formatDetail(value, nilPlaceholder: "—", zeroDecimals: 0, subUnitDecimals: 3)
     }
 
     static func time(_ date: Date?) -> String {

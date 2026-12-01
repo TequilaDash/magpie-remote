@@ -98,15 +98,19 @@ struct GatewayLimitDTO: Codable, Sendable, Hashable, Identifiable {
 
     var hasCaps: Bool { (tokens ?? 0) > 0 || (cost ?? 0) > 0 }
 
-    var capDescription: String {
+    func capDescription(in currency: MagpieCurrency) -> String {
         var parts: [String] = []
         if let tokens, tokens > 0 {
             parts.append(UsageDTO.formatTokens(Int(clamping: tokens)))
         }
         if let cost, cost > 0 {
-            parts.append(String(format: "$%.2f", cost))
+            parts.append(currency.formatSummary(cost))
         }
         return parts.isEmpty ? String(localized: "无上限") : parts.joined(separator: " + ")
+    }
+
+    var capDescription: String {
+        capDescription(in: .usd)
     }
 }
 
@@ -154,18 +158,22 @@ struct GatewayLimitUsageDTO: Codable, Sendable, Hashable {
         }
     }
 
-    /// 卡片上的紧凑用量，例如 `1.2 K / 2.00 K`、`$0.30 / $1.50`。
-    var compactDescription: String {
+    /// 卡片上的紧凑用量，例如 `1.2 K / 2.00 K`、`$0.30 / $1.50`（或 `¥2.00 / ¥10.00`）。
+    func compactDescription(in currency: MagpieCurrency) -> String {
         var parts: [String] = []
         if let tokenLimit, tokenLimit > 0 {
             parts.append("\(UsageDTO.formatTokens(Int(clamping: tokens ?? 0))) / \(UsageDTO.formatTokens(Int(clamping: tokenLimit)))")
         }
         if let costLimit, costLimit > 0 {
-            parts.append(String(format: "$%.2f / $%.2f", cost ?? 0, costLimit))
+            parts.append(currency.formatPair(cost ?? 0, costLimit))
         }
         if parts.isEmpty { return String(localized: "无上限") }
         let caps = parts.joined(separator: " · ")
         return isSpent ? String(localized: "已用尽 · \(caps)") : caps
+    }
+
+    var compactDescription: String {
+        compactDescription(in: .usd)
     }
 
     var tokensLeftDescription: String? {
@@ -173,9 +181,13 @@ struct GatewayLimitUsageDTO: Codable, Sendable, Hashable {
         return "\(UsageDTO.formatTokens(Int(clamping: tokensLeft ?? 0))) / \(UsageDTO.formatTokens(Int(clamping: tokenLimit)))"
     }
 
-    var costLeftDescription: String? {
+    func costLeftDescription(in currency: MagpieCurrency) -> String? {
         guard let costLimit, costLimit > 0 else { return nil }
-        return String(format: "$%.2f / $%.2f", costLeft ?? 0, costLimit)
+        return currency.formatPair(costLeft ?? 0, costLimit)
+    }
+
+    var costLeftDescription: String? {
+        costLeftDescription(in: .usd)
     }
 
     var resetDate: Date? {

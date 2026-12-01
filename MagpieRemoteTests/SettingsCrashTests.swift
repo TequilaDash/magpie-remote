@@ -272,7 +272,7 @@ final class SettingsCrashTests: XCTestCase {
     }
 
     func testAllFeatureRootAndHeavyViewsStayWithinStackSafeBodyBudget() throws {
-        let sizes: [(String, Int)] = [
+        let existingSizes: [(String, Int)] = [
             ("SettingsView.Body", MemoryLayout<SettingsView.Body>.size),
             ("SettingsPageContent.Body", MemoryLayout<SettingsPageContent.Body>.size),
             ("AgentsView.Body", MemoryLayout<AgentsView.Body>.size),
@@ -290,16 +290,65 @@ final class SettingsCrashTests: XCTestCase {
             ("AboutView.Body", MemoryLayout<AboutView.Body>.size),
             ("MoreView.Body", MemoryLayout<MoreView.Body>.size)
         ]
-        for (name, bytes) in sizes {
+        for (name, bytes) in existingSizes {
             print("[BodyFootprint] \(name) = \(bytes) B")
             XCTAssertLessThan(bytes, 16_384, "\(name) 泛型值类型体积过大 (\(bytes) B)，存在 1MB 主线程栈溢出风险")
         }
 
-        // 巡检所有业务主页面与重型详情页的真实布局栈深，确保均远低于 1MB 主线程栈上限
+        // 新增与重构的全部核心视图严格限制在 < 8.3 KB (8,499 B) 栈安全预算内
+        let strictNewAndModifiedSizes: [(String, Int)] = [
+            ("LibraryView.Body", MemoryLayout<LibraryView.Body>.size),
+            ("LibraryPageContent.Body", MemoryLayout<LibraryPageContent.Body>.size),
+            ("LibrarySkillsSection.Body", MemoryLayout<LibrarySkillsSection.Body>.size),
+            ("LibraryServersSection.Body", MemoryLayout<LibraryServersSection.Body>.size),
+            ("LibraryInstructionsSection.Body", MemoryLayout<LibraryInstructionsSection.Body>.size),
+            ("LibraryEnvSection.Body", MemoryLayout<LibraryEnvSection.Body>.size),
+            ("LibraryEnvVarRowCard.Body", MemoryLayout<LibraryEnvVarRowCard.Body>.size),
+            ("LibraryEnvEditorSheet.Body", MemoryLayout<LibraryEnvEditorSheet.Body>.size),
+            ("LibraryEnvBulkImportSheet.Body", MemoryLayout<LibraryEnvBulkImportSheet.Body>.size),
+            ("MagpieMaskedKeyValueCard.Body", MemoryLayout<MagpieMaskedKeyValueCard.Body>.size),
+            ("ProviderMaskedHeadersEditor.Body", MemoryLayout<ProviderMaskedHeadersEditor.Body>.size),
+            ("LibraryRulesSection.Body", MemoryLayout<LibraryRulesSection.Body>.size),
+            ("LibraryCommandsSection.Body", MemoryLayout<LibraryCommandsSection.Body>.size),
+            ("LibrarySubagentsSection.Body", MemoryLayout<LibrarySubagentsSection.Body>.size),
+            ("LibrarySubagentEditorSheet.Body", MemoryLayout<LibrarySubagentEditorSheet.Body>.size),
+            ("LibraryHooksSection.Body", MemoryLayout<LibraryHooksSection.Body>.size),
+            ("LibraryServerEditorSheet.Body", MemoryLayout<LibraryServerEditorSheet.Body>.size),
+            ("AgentDetailView.Body", MemoryLayout<AgentDetailView.Body>.size),
+            ("AgentEnvSectionView.Body", MemoryLayout<AgentEnvSectionView.Body>.size),
+            ("AgentRuntimeSwitchesCard.Body", MemoryLayout<AgentRuntimeSwitchesCard.Body>.size),
+            ("AgentPluginSettingRow.Body", MemoryLayout<AgentPluginSettingRow.Body>.size)
+        ]
+        for (name, bytes) in strictNewAndModifiedSizes {
+            print("[Strict8.3KB] \(name) = \(bytes) B")
+            XCTAssertLessThan(bytes, 8_300, "\(name) 超出 8,300 B 栈安全红线 (\(bytes) B)")
+        }
+
+        // 巡检所有业务主页面与新增详情/分区视图的真实布局栈深，确保均远低于 1MB 主线程栈上限
         let config = ModelConfiguration(isStoredInMemoryOnly: true)
         let container = try ModelContainer(for: Connection.self, configurations: config)
         let app = AppModel()
         app.apply(try makeSampleState())
+
+        let libVM = LibraryViewModel()
+        let sampleLibJSON = """
+        {
+          "agents": [{"id": "claude", "name": "Claude Code", "icon": "claudecode-color"}],
+          "env": [{"name": "DEMO_ENV", "value": "secret-val", "agents": ["claude"]}],
+          "envAgents": [{"id": "claude", "file": "~/.claude/settings.json"}],
+          "rules": [{"name": "swift-style", "paths": ["**/*.swift"], "body": "Use @MainActor", "agents": ["claude"]}],
+          "ruleAgents": [{"id": "claude", "paths": true}],
+          "commands": [{"name": "review", "description": "Code review", "prompt": "Review diff", "agents": ["claude"]}],
+          "commandAgents": [{"id": "claude", "args": true}],
+          "subagents": [{"name": "auditor", "description": "Audit code", "prompt": "Check safety", "agents": ["claude"]}],
+          "subagentAgents": [{"id": "claude", "skills": true, "mcp": true}],
+          "hooks": [{"name": "bell", "event": "turn-end", "command": "echo done", "agents": ["claude"]}],
+          "hookAgents": [{"id": "claude", "events": ["turn-end"]}],
+          "servers": [{"name": "github", "transport": "stdio", "command": "npx", "args": ["-y", "mcp"], "env": {"GH_TOKEN": "${DEMO_ENV}"}, "agents": ["claude"]}],
+          "skills": [{"name": "swift", "description": "Swift rules", "agents": ["claude"]}]
+        }
+        """.data(using: .utf8)!
+        libVM.library = try JSONDecoder().decode(LibraryDTO.self, from: sampleLibJSON)
 
         var renderTargets: [(String, AnyView)] = AppPage.allCases.map { page in
             ("AppPage.\(page.rawValue)", AnyView(page.destination.environment(app).modelContainer(container)))
@@ -307,6 +356,37 @@ final class SettingsCrashTests: XCTestCase {
         renderTargets.append(("ProviderDetailView", AnyView(NavigationStack { ProviderDetailView(providerID: "claude").environment(app) })))
         renderTargets.append(("AddProviderView", AnyView(AddProviderView().environment(app).environment(ProvidersViewModel()))))
         renderTargets.append(("AgentModelsView", AnyView(NavigationStack { AgentModelsView(agentID: "claude").environment(app) })))
+        renderTargets.append(("AgentDetailView", AnyView(NavigationStack { AgentDetailView(agentID: "claude").environment(app) })))
+        renderTargets.append(("LibraryEnvSection", AnyView(ScrollView { LibraryEnvSection(viewModel: libVM, searchText: "").environment(app) })))
+        renderTargets.append(("LibraryRulesSection", AnyView(ScrollView { LibraryRulesSection(viewModel: libVM, searchText: "").environment(app) })))
+        renderTargets.append(("LibraryCommandsSection", AnyView(ScrollView { LibraryCommandsSection(viewModel: libVM, searchText: "").environment(app) })))
+        renderTargets.append(("LibrarySubagentsSection", AnyView(ScrollView { LibrarySubagentsSection(viewModel: libVM, searchText: "").environment(app) })))
+        renderTargets.append(("LibraryHooksSection", AnyView(ScrollView { LibraryHooksSection(viewModel: libVM, searchText: "").environment(app) })))
+        renderTargets.append((
+            "LibraryEnvEditorSheet",
+            AnyView(
+                LibraryEnvEditorSheet(
+                    existing: libVM.library?.env?.first,
+                    envAgents: libVM.resolvedEnvAgents,
+                    displayName: { $0 },
+                    displayIcon: { _ in nil },
+                    shortPath: { $0 },
+                    onSave: { _, _, _, _ in (true, nil) },
+                    onDelete: { _ in true }
+                )
+            )
+        ))
+        renderTargets.append((
+            "LibraryServerEditorSheet",
+            AnyView(
+                LibraryServerEditorSheet(
+                    existing: libVM.library?.servers?.first,
+                    agents: libVM.activeAgents,
+                    availableEnvNames: ["DEMO_ENV"],
+                    onSave: { _, _, _, _, _, _, _, _, _, _ in (true, nil) }
+                )
+            )
+        ))
 
         let probeWindow = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
         probeWindow.isHidden = false

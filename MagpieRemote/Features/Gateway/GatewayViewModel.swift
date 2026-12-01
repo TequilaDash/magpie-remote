@@ -58,6 +58,23 @@ final class GatewayViewModel {
         }
     }
 
+    /// 暂停或恢复本地网关（`POST /api/gateway/pause`）。
+    func setGatewayPaused(client: MagpieAPIClient, paused: Bool) async -> Bool {
+        isOperating = true
+        errorMessage = nil
+        defer { isOperating = false }
+        do {
+            struct Body: Encodable { let on: Bool }
+            _ = try await client.sendData(try Endpoint.post("/api/gateway/pause", body: Body(on: paused)))
+            await loadGateway(client: client)
+            MagpieHaptics.success()
+            return true
+        } catch {
+            errorMessage = (error as? APIError)?.errorDescription ?? error.localizedDescription
+            return false
+        }
+    }
+
     func loadModels(client: MagpieAPIClient) async {
         do {
             let res: GatewayModelsResponseDTO = try await client.send(

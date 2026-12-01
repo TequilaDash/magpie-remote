@@ -71,7 +71,7 @@ struct RoutingView: View {
                 .padding(.bottom, 24)
             }
             .magpiePageBackground()
-            .navigationTitle(String(localized: "Routing"))
+            .navigationTitle(String(localized: "路由"))
             .navigationBarTitleDisplayMode(.large)
             .searchable(text: $searchText, prompt: String(localized: "搜索模型、提供方、Agent 或会话…"))
             .toolbar {
@@ -139,7 +139,7 @@ struct RoutingView: View {
                 viewModel.stopPolling()
             }
             .sheet(item: $selectedRoute) { route in
-                RoutingRouteDetailSheet(route: route, isMasked: maskAccounts)
+                RoutingRouteDetailSheet(route: route, isMasked: maskAccounts, currency: app.currency)
             }
             .sheet(isPresented: $showingGroupsSheet) {
                 NavigationStack {
@@ -437,7 +437,7 @@ struct RoutingView: View {
                         metricChip(title: String(localized: "速度"), value: String(format: "%.0f t/s", speed))
                     }
                     metricChip(title: "Tokens", value: RoutingFormat.tokens(route.tokens))
-                    metricChip(title: String(localized: "费用"), value: RoutingFormat.cost(route.cost))
+                    metricChip(title: String(localized: "费用"), value: RoutingFormat.cost(route.cost, in: app.currency))
 
                     Spacer()
 
@@ -543,7 +543,7 @@ struct RoutingView: View {
                             Text("·")
                             Text(RoutingFormat.tokens(group.totalTokens))
                             Text("·")
-                            Text(RoutingFormat.cost(group.totalCost))
+                            Text(RoutingFormat.cost(group.totalCost, in: app.currency))
                         }
                         .font(.caption2)
                         .foregroundStyle(MagpieTheme.textMuted)
@@ -625,7 +625,7 @@ struct RoutingView: View {
                             Text("·")
                             Text(RoutingFormat.tokens(group.totalTokens))
                             Text("·")
-                            Text(RoutingFormat.cost(group.totalCost))
+                            Text(RoutingFormat.cost(group.totalCost, in: app.currency))
                         }
                         .font(.caption2)
                         .foregroundStyle(MagpieTheme.textMuted)
@@ -681,7 +681,7 @@ struct RoutingView: View {
                 .font(.system(size: 10, design: .monospaced))
                 .foregroundStyle(MagpieTheme.textSecondary)
 
-            Text(RoutingFormat.cost(route.cost))
+            Text(RoutingFormat.cost(route.cost, in: app.currency))
                 .font(.system(size: 10, design: .monospaced))
                 .foregroundStyle(MagpieTheme.textSecondary)
         }
@@ -742,6 +742,7 @@ struct RoutingView: View {
 struct RoutingRouteDetailSheet: View {
     let route: GatewayRouteDTO
     var isMasked: Bool = false
+    var currency: MagpieCurrency = .usd
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -864,8 +865,8 @@ struct RoutingRouteDetailSheet: View {
                 )
                 detailMetricTile(
                     title: String(localized: "预估费用"),
-                    value: RoutingFormat.cost(route.cost),
-                    icon: "dollarsign.circle",
+                    value: RoutingFormat.cost(route.cost, in: currency),
+                    icon: currency.circleIcon,
                     tint: MagpieTheme.green
                 )
             }
