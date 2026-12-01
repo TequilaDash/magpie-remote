@@ -89,6 +89,12 @@ struct ConnectionListView: View {
                 }
             }
             .task {
+                #if DEBUG || targetEnvironment(simulator)
+                let env = ProcessInfo.processInfo.environment
+                if env["XCTestConfigurationFilePath"] != nil || env["MAGPIE_DEV_URL"]?.isEmpty == false {
+                    return
+                }
+                #endif
                 if app.phase == .idle, !app.isConnected {
                     let target = connections.first(where: { $0.id == app.lastActiveID }) ?? (connections.count == 1 ? connections.first : nil)
                     if let target {

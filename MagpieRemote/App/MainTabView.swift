@@ -224,7 +224,7 @@ struct MainTabView: View {
 
     /// DEBUG 联调：`MAGPIE_DEV_TAB=providers` 等直接打开某页用于截图核对。
     private static var initialPage: AppPage {
-        #if DEBUG
+        #if DEBUG || targetEnvironment(simulator)
         if let raw = ProcessInfo.processInfo.environment["MAGPIE_DEV_TAB"],
            let page = AppPage(rawValue: raw),
            page != .more {
@@ -235,7 +235,7 @@ struct MainTabView: View {
     }
 
     private static var openMoreOnLaunch: Bool {
-        #if DEBUG
+        #if DEBUG || targetEnvironment(simulator)
         ProcessInfo.processInfo.environment["MAGPIE_DEV_TAB"] == "more"
         #else
         false

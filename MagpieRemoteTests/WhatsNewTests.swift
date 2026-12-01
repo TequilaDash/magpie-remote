@@ -152,6 +152,7 @@ final class WhatsNewTests: XCTestCase {
         // 就绪后延迟弹出，且自动模式不显示关闭按钮
         store.scheduleAutomaticPresentationIfNeeded(isReady: true, delay: .milliseconds(30))
         try await Task.sleep(for: .milliseconds(90))
+        await Task.yield()
         let presentation = try XCTUnwrap(store.activePresentation)
         XCTAssertEqual(presentation.source, .automatic)
         XCTAssertFalse(presentation.showsCloseButton)
