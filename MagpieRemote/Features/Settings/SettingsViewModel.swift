@@ -197,17 +197,23 @@ final class SettingsViewModel {
         }
     }
 
-    /// 保存告警推送通道（Telegram Bot / Discord Webhook）；`nil` 字段保持服务端原值，`""` 清空。
+    /// 保存告警推送通道（Telegram Bot / Discord Webhook / Pushover）；`nil` 字段保持服务端原值，`""` 清空。
     func saveAlertChannels(
         client: MagpieAPIClient,
         telegramToken: String?,
         telegramChat: String?,
-        discordWebhook: String?
+        telegramAPI: String? = nil,
+        discordWebhook: String?,
+        pushoverToken: String? = nil,
+        pushoverUser: String? = nil
     ) async -> Bool {
         var payload: [String: String] = [:]
         if let telegramToken { payload["telegramToken"] = telegramToken }
         if let telegramChat { payload["telegramChat"] = telegramChat }
+        if let telegramAPI { payload["telegramAPI"] = telegramAPI }
         if let discordWebhook { payload["discordWebhook"] = discordWebhook }
+        if let pushoverToken { payload["pushoverToken"] = pushoverToken }
+        if let pushoverUser { payload["pushoverUser"] = pushoverUser }
         guard let bodyData = try? JSONSerialization.data(withJSONObject: payload) else {
             errorMessage = String(localized: "请求数据无效")
             return false

@@ -352,6 +352,20 @@ final class MaskingViewModel {
         }
     }
 
+    /// 整套导入脱敏配置（POST /api/masking/import）。
+    func importMaskingSettings(client: MagpieAPIClient, text: String) async -> SettingsDTO? {
+        do {
+            struct Body: Encodable { var text: String }
+            return try await client.send(
+                try Endpoint.post("/api/masking/import", body: Body(text: text)),
+                as: SettingsDTO.self
+            )
+        } catch {
+            errorMessage = (error as? APIError)?.errorDescription ?? error.localizedDescription
+            return nil
+        }
+    }
+
     private func recordQuery(before: String?) -> [URLQueryItem] {
         var q = [URLQueryItem(name: "limit", value: "40")]
         if let before { q.append(URLQueryItem(name: "before", value: before)) }

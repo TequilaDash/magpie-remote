@@ -949,12 +949,20 @@ struct ProviderDetailView: View {
 
                 let embedCount = provider.embedIds?.count ?? 0
                 let rerankCount = provider.rerankIds?.count ?? 0
-                if embedCount > 0 || rerankCount > 0 {
+                let transcribeCount = provider.transcribeIds?.count ?? 0
+                let speechCount = provider.speechIds?.count ?? 0
+                if embedCount > 0 || rerankCount > 0 || transcribeCount > 0 || speechCount > 0 {
                     HStack(spacing: 8) {
                         Image(systemName: "magnifyingglass.circle.fill")
                             .font(.system(size: 11))
                             .foregroundStyle(MagpieTheme.cyan)
-                        Text(String(localized: "检索模型：\(embedCount) 个嵌入 · \(rerankCount) 个重排"))
+                        let parts = [
+                            embedCount > 0 ? String(localized: "\(embedCount) 个嵌入") : nil,
+                            rerankCount > 0 ? String(localized: "\(rerankCount) 个重排") : nil,
+                            transcribeCount > 0 ? String(localized: "\(transcribeCount) 个转写") : nil,
+                            speechCount > 0 ? String(localized: "\(speechCount) 个语音") : nil
+                        ].compactMap { $0 }.joined(separator: " · ")
+                        Text(String(localized: "专用模型：\(parts)"))
                             .font(.caption2)
                             .foregroundStyle(MagpieTheme.textMuted)
                         Spacer()
@@ -1528,6 +1536,35 @@ struct ProviderDetailView: View {
                     .padding(.vertical, 10)
                 }
 
+                if let agyOn = provider.agyOn, !agyOn.isEmpty,
+                   let agyPicked = provider.agyPicked, !agyPicked.isEmpty, agyOn != agyPicked {
+                    rowDivider
+                    HStack(spacing: 8) {
+                        Circle()
+                            .fill(MagpieTheme.amber)
+                            .frame(width: 7, height: 7)
+                        Text(String(localized: "agy 与 Antigravity 应用当前登录为 \(agyOn)，而非 \(agyPicked)（在外部切换）"))
+                            .font(.caption2)
+                            .foregroundStyle(MagpieTheme.textSecondary)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                } else if let agyUnread = provider.agyUnread, !agyUnread.isEmpty {
+                    rowDivider
+                    HStack(spacing: 8) {
+                        Circle()
+                            .fill(MagpieTheme.amber)
+                            .frame(width: 7, height: 7)
+                        Text(String(localized: "无法读取 agy 钥匙串登录状态：\(agyUnread)"))
+                            .font(.caption2)
+                            .foregroundStyle(MagpieTheme.textSecondary)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                }
+
                 if provider.id == "claude" {
                     rowDivider
                     Button {
@@ -1781,14 +1818,16 @@ struct ProviderDetailView: View {
                                 isOn: $insecureTLSDraft
                             )
                         }
-                        rowDivider
-                        toggleRow(
-                            String(localized: "只用 HTTP/1.1"),
-                            subtitle: String(localized: "不协商 HTTP/2，兼容老旧代理"),
-                            icon: "arrow.left.arrow.right.circle",
-                            tint: MagpieTheme.textSecondary,
-                            isOn: $http1Draft
-                        )
+                        if provider.takesHTTP1 ?? true {
+                            rowDivider
+                            toggleRow(
+                                String(localized: "只用 HTTP/1.1"),
+                                subtitle: String(localized: "不协商 HTTP/2，兼容老旧代理"),
+                                icon: "arrow.left.arrow.right.circle",
+                                tint: MagpieTheme.textSecondary,
+                                isOn: $http1Draft
+                            )
+                        }
                     }
                 } label: {
                     disclosureLabel(String(localized: "传输与兼容"), icon: "ant.fill")

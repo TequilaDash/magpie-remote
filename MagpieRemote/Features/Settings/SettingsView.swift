@@ -509,12 +509,12 @@ struct SettingsView: View {
                         Text(String(localized: "推送告警通道 (Telegram / Discord)"))
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(MagpieTheme.textPrimary)
-                        Text(String(localized: "配置配额或异常通知的 Telegram Bot 与 Discord Webhook"))
+                        Text(String(localized: "配置配额或异常通知的 Telegram、Discord 与 Pushover 通道"))
                             .font(.caption2)
                             .foregroundStyle(MagpieTheme.textMuted)
                     }
                     Spacer(minLength: 8)
-                    if settings?.telegramSet == true || settings?.discordSet == true {
+                    if settings?.telegramSet == true || settings?.discordSet == true || settings?.pushoverSet == true {
                         MagpieStatusChip(text: String(localized: "已配置"), color: MagpieTheme.green)
                     }
                     Image(systemName: "chevron.right")
@@ -1756,9 +1756,13 @@ private struct SettingsAlertChannelsSheet: View {
 
     @State private var telegramToken = ""
     @State private var telegramChat = ""
+    @State private var telegramAPI = ""
     @State private var discordWebhook = ""
+    @State private var pushoverToken = ""
+    @State private var pushoverUser = ""
     @State private var clearTelegramToken = false
     @State private var clearDiscordWebhook = false
+    @State private var clearPushover = false
     @State private var primed = false
     @State private var statusMessage: String?
 
@@ -1796,6 +1800,11 @@ private struct SettingsAlertChannelsSheet: View {
                     TextField(String(localized: "Telegram Chat ID"), text: $telegramChat)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
+
+                    TextField(String(localized: "Telegram API 服务器（可选，默认 api.telegram.org）"), text: $telegramAPI)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .keyboardType(.URL)
 
                     Button(String(localized: "发送测试消息到 Telegram")) {
                         sendTest("telegram")
@@ -1839,6 +1848,53 @@ private struct SettingsAlertChannelsSheet: View {
                     Text("Discord")
                 }
 
+                Section {
+                    if current?.pushoverSet == true && !clearPushover {
+                        HStack {
+                            Text(String(localized: "Pushover 已配置"))
+                                .font(.caption)
+                                .foregroundStyle(MagpieTheme.green)
+                            Spacer()
+                            Button(String(localized: "清除"), role: .destructive) {
+                                clearPushover = true
+                                pushoverToken = ""
+                                pushoverUser = ""
+                            }
+                            .font(.caption)
+                        }
+                    }
+                    SecureField(
+                        current?.pushoverSet == true && !clearPushover
+                            ? String(localized: "新 API Token（留空保持不变）")
+                            : String(localized: "Pushover API Token"),
+                        text: $pushoverToken
+                    )
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .onChange(of: pushoverToken) { _, newValue in
+                        if !newValue.isEmpty { clearPushover = false }
+                    }
+
+                    SecureField(
+                        current?.pushoverSet == true && !clearPushover
+                            ? String(localized: "新 User Key（留空保持不变）")
+                            : String(localized: "Pushover User Key"),
+                        text: $pushoverUser
+                    )
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .onChange(of: pushoverUser) { _, newValue in
+                        if !newValue.isEmpty { clearPushover = false }
+                    }
+
+                    Button(String(localized: "发送测试消息到 Pushover")) {
+                        sendTest("pushover")
+                    }
+                    .disabled(viewModel.isSaving || !(current?.pushoverSet == true))
+                } header: {
+                    Text("Pushover")
+                }
+
                 if let statusMessage {
                     Section {
                         Text(statusMessage)
@@ -1864,6 +1920,7 @@ private struct SettingsAlertChannelsSheet: View {
                 guard !primed else { return }
                 primed = true
                 telegramChat = current?.telegramChat ?? ""
+                telegramAPI = current?.telegramAPI ?? ""
             }
         }
         .presentationDetents([.medium, .large])
@@ -1874,17 +1931,26 @@ private struct SettingsAlertChannelsSheet: View {
         let tgTok: String? = clearTelegramToken ? "" : (telegramToken.isEmpty ? nil : telegramToken.trimmingCharacters(in: .whitespacesAndNewlines))
         let dcHook: String? = clearDiscordWebhook ? "" : (discordWebhook.isEmpty ? nil : discordWebhook.trimmingCharacters(in: .whitespacesAndNewlines))
         let chat = telegramChat.trimmingCharacters(in: .whitespacesAndNewlines)
+        let tgAPI = telegramAPI.trimmingCharacters(in: .whitespacesAndNewlines)
+        let poTok: String? = clearPushover ? "" : (pushoverToken.isEmpty ? nil : pushoverToken.trimmingCharacters(in: .whitespacesAndNewlines))
+        let poUser: String? = clearPushover ? "" : (pushoverUser.isEmpty ? nil : pushoverUser.trimmingCharacters(in: .whitespacesAndNewlines))
         Task {
             if await viewModel.saveAlertChannels(
                 client: client,
                 telegramToken: tgTok,
                 telegramChat: chat,
-                discordWebhook: dcHook
+                telegramAPI: tgAPI,
+                discordWebhook: dcHook,
+                pushoverToken: poTok,
+                pushoverUser: poUser
             ) {
                 telegramToken = ""
                 discordWebhook = ""
+                pushoverToken = ""
+                pushoverUser = ""
                 clearTelegramToken = false
                 clearDiscordWebhook = false
+                clearPushover = false
                 statusMessage = String(localized: "已保存告警通道配置")
             }
         }

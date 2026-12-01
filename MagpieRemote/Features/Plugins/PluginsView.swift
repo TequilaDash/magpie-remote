@@ -482,6 +482,36 @@ struct PluginsView: View {
                     .foregroundStyle(MagpieTheme.red)
                     .lineLimit(2)
             }
+
+            if plugin.hasUpdate,
+               let pkg = plugin.packageName,
+               let changes = viewModel.changesByPackage[pkg], !changes.isEmpty {
+                DisclosureGroup(String(localized: "更新内容（\(changes.count)）")) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(changes.prefix(5)) { item in
+                            VStack(alignment: .leading, spacing: 2) {
+                                HStack(spacing: 6) {
+                                    Text("v\(item.version)")
+                                        .font(.caption2.weight(.semibold).monospaced())
+                                        .foregroundStyle(MagpieTheme.textPrimary)
+                                    if let date = item.date, !date.isEmpty {
+                                        Text(date)
+                                            .font(.caption2)
+                                            .foregroundStyle(MagpieTheme.textMuted)
+                                    }
+                                }
+                                Text(item.text)
+                                    .font(.caption2)
+                                    .foregroundStyle(MagpieTheme.textSecondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                    }
+                    .padding(.top, 4)
+                }
+                .font(.caption2.weight(.medium))
+                .foregroundStyle(MagpieTheme.textSecondary)
+            }
         }
         .magpieLiquidCard(padding: 12, cornerRadius: 18)
         .contextMenu {

@@ -348,6 +348,31 @@ final class UsageViewModel {
 
     var isRefreshingQuota = false
 
+    /// 运行插件配额卡上的自定义操作（官方 `POST /api/usage/plugin-action`）。
+    func runPluginAction(client: MagpieAPIClient, provider: String, user: String, id: String) async -> UsagePluginActionResponseDTO? {
+        isOperating = true
+        errorMessage = nil
+        defer { isOperating = false }
+        do {
+            struct Body: Encodable {
+                let provider: String
+                let user: String
+                let id: String
+            }
+            let res = try await client.send(
+                try Endpoint.post("/api/usage/plugin-action", body: Body(provider: provider, user: user, id: id)),
+                as: UsagePluginActionResponseDTO.self,
+                timeout: 120
+            )
+            await refreshQuota(client: client, provider: provider)
+            MagpieHaptics.success()
+            return res
+        } catch {
+            errorMessage = (error as? APIError)?.errorDescription ?? error.localizedDescription
+            return nil
+        }
+    }
+
     /// 官方「清除用量」：此前计入的调用不再出现在用量页（记录仍在磁盘上）。
     func clearUsage(client: MagpieAPIClient, provider: String = "", model: String = "") async -> Bool {
         isOperating = true

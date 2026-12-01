@@ -140,10 +140,14 @@ struct ProviderDTO: Codable, Sendable, Identifiable, Hashable {
     /// sub2api 中转美元充值汇率，以及各 Key 的组倍率。
     var topUpRate: Double?
     var keyGroupRates: [String: Double]?
-    /// 嵌入与重排模型列表（不参与对话模型勾选）。
+    /// 嵌入、重排与音频模型列表（不参与对话模型勾选）。
     var retrieval: Int?
     var embedIds: [String]?
     var rerankIds: [String]?
+    var transcribeIds: [String]?
+    var speechIds: [String]?
+    var audioNames: [String: String]?
+    var apiModels: Bool?
     /// Claude 订阅账号的出口地区检测结果。
     var egress: EgressResultDTO?
     /// 所选命名代理已被删除时的提示。
@@ -185,6 +189,7 @@ struct ProviderDTO: Codable, Sendable, Identifiable, Hashable {
     var insecureTLS: Bool?
     var takesInsecureTLS: Bool?
     var http1: Bool?
+    var takesHTTP1: Bool?
     var socket: String?
     var takesSocket: Bool?
     var limitRestOff: Bool?
@@ -252,6 +257,18 @@ struct ProviderDTO: Codable, Sendable, Identifiable, Hashable {
 
     var accountAgent: String? {
         account?.string("agent")
+    }
+
+    var agyOn: String? {
+        account?.string("agyOn")
+    }
+
+    var agyPicked: String? {
+        account?.string("agyPicked")
+    }
+
+    var agyUnread: String? {
+        account?.string("agyUnread")
     }
 
     /// 该订阅记住的其它登录账号（官方 account.logins）。
@@ -838,11 +855,27 @@ struct ProviderListResponseDTO: Codable, Sendable {
     var retrieval: Int?
     var embedIds: [String]?
     var rerankIds: [String]?
+    var transcribeIds: [String]?
+    var speechIds: [String]?
+    var audioNames: [String: String]?
+    var apiModels: Bool?
 
     var retrievalCount: Int {
-        let sum = (embedIds?.count ?? 0) + (rerankIds?.count ?? 0)
+        let sum = (embedIds?.count ?? 0) + (rerankIds?.count ?? 0) + (transcribeIds?.count ?? 0) + (speechIds?.count ?? 0)
         return sum > 0 ? sum : (retrieval ?? 0)
     }
+}
+
+/// `GET /api/openrouter/endpoints` 返回的 OpenRouter 上游供应商节点。
+struct OpenRouterEndpointDTO: Codable, Sendable, Identifiable, Hashable {
+    var slug: String
+    var name: String
+    var quant: String?
+    var context: Int?
+    var input: Double?
+    var output: Double?
+
+    var id: String { slug }
 }
 
 /// `GET /api/provider-keys?provider=<id>`：可访问此 Provider 的网关密钥及范围。

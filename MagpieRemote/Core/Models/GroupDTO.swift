@@ -6,6 +6,33 @@ struct GroupClassifierFailedDTO: Codable, Sendable, Hashable {
     var at: String?
 }
 
+/// 路由组分类器近 7 天等待耗时统计（`gateway.Deciding`）。
+struct GroupDecidingDTO: Codable, Sendable, Hashable {
+    var turns: Int
+    var median: Int64
+    var p95: Int64
+}
+
+/// 路由组成员近 7 天被用户纠正次数统计（`gateway.Corrected`）。
+struct GroupCorrectedDTO: Codable, Sendable, Hashable, Identifiable {
+    var member: String
+    var turns: Int
+    var corrected: Int
+
+    var id: String { member }
+}
+
+/// `GET /api/groups/savings` 每个路由组近 7 天节省金额。
+struct GroupSavingDTO: Codable, Sendable, Hashable {
+    var cost: Double
+    var alone: Double
+    var member: String
+    var calls: Int
+    var unpriced: Int?
+
+    var saved: Double { max(0, alone - cost) }
+}
+
 /// 路由组定义（provider.Group 的 JSON 映射，含官方的会员信息）。
 struct GroupDTO: Codable, Sendable, Identifiable, Hashable {
     var id: String
@@ -38,6 +65,8 @@ struct GroupDTO: Codable, Sendable, Identifiable, Hashable {
     var routedAt: String?
     var context: Int?
     var classifierFailed: GroupClassifierFailedDTO?
+    var deciding: GroupDecidingDTO?
+    var corrections: [GroupCorrectedDTO]?
 
     var isAuto: Bool {
         auto == true || ref.hasPrefix("auto/")
@@ -421,6 +450,7 @@ enum GroupRouting {
         GroupRoutingOption(id: "fast", label: String(localized: "速度优先 (Speed first)")),
         GroupRoutingOption(id: "cheap", label: String(localized: "最低价优先 (Cheapest first)")),
         GroupRoutingOption(id: "expiring", label: String(localized: "免费额度先到期 (Free expiring)")),
+        GroupRoutingOption(id: "free-cheap", label: String(localized: "先免费，再最便宜 (Free, then cheapest)")),
         GroupRoutingOption(id: "fit", label: String(localized: "小上下文优先 (Small context first)")),
         GroupRoutingOption(id: "manual", label: String(localized: "手动指定 (Manual)"))
     ]
@@ -443,6 +473,7 @@ enum GroupRouting {
         case "fast": return String(localized: "速度优先 (Fast)")
         case "cheap": return String(localized: "最低价优先 (Cheap)")
         case "expiring": return String(localized: "免费额度先到期 (Expiring)")
+        case "free-cheap": return String(localized: "先免费，再最便宜 (Free, then cheapest)")
         case "fit": return String(localized: "小上下文优先 (Small context)")
         case "manual": return String(localized: "手动指定 (Manual)")
         default: return value ?? String(localized: "额度优先")
@@ -462,6 +493,7 @@ enum GroupRouting {
         case "fast": return String(localized: "速度优先")
         case "cheap": return String(localized: "最低价")
         case "expiring": return String(localized: "先用到期免费")
+        case "free-cheap": return String(localized: "先免费再低价")
         case "fit": return String(localized: "小上下文优先")
         case "manual": return String(localized: "手动指定")
         default: return value ?? String(localized: "额度优先")
@@ -481,6 +513,7 @@ enum GroupRouting {
         case "fast": return "bolt.fill"
         case "cheap": return "dollarsign.circle.fill"
         case "expiring": return "hourglass"
+        case "free-cheap": return "gift.circle.fill"
         case "fit": return "arrow.down.right.and.arrow.up.left"
         case "manual": return "hand.point.up.left.fill"
         default: return "arrow.triangle.branch"
@@ -500,6 +533,7 @@ enum GroupRouting {
         case "fast": return String(localized: "优先发给最近首字延迟与输出速度最快的成员。")
         case "cheap": return String(localized: "按当前生效价格选择单价最低的成员模型。")
         case "expiring": return String(localized: "优先消耗即将到期的免费或试用额度账号。")
+        case "free-cheap": return String(localized: "先消耗即将到期的免费额度，用尽后再按单价从低到高使用付费成员。")
         case "fit": return String(localized: "小上下文优先：按本次请求体积选择能装下的最小上下文窗口成员，为长对话留出大窗口。")
         case "manual": return String(localized: "始终只走手动选定的那一个成员。")
         default: return String(localized: "默认路由与容灾备份。")

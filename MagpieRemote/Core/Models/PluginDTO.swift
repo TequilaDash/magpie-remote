@@ -309,3 +309,24 @@ struct PluginCheckResponseDTO: Codable, Sendable {
 
     enum CodingKeys: String, CodingKey { case at, plugins, state }
 }
+
+/// 单个插件版本的变更日志条目（`GET /api/plugins/changes`）。
+struct PluginChangeDTO: Codable, Sendable, Identifiable, Hashable {
+    var version: String
+    var date: String?
+    var text: String
+
+    var id: String { version }
+}
+
+/// `GET /api/plugins/changes?names=...` 的响应。
+struct PluginChangesResponseDTO: Codable, Sendable {
+    var changes: [String: [PluginChangeDTO]]
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.changes = (try? c.decode([String: [PluginChangeDTO]].self, forKey: .changes)) ?? [:]
+    }
+
+    enum CodingKeys: String, CodingKey { case changes }
+}

@@ -6,6 +6,7 @@ import UIKit
 /// 统计、账本、热力图、上下文全部来自 `/api/usage*`、`/api/sessions`、`/api/context`。
 struct UsageView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.openURL) private var openURL
     @AppStorage("magpie_mask_accounts") private var maskAccounts = false
 
     @State private var viewModel = UsageViewModel()
@@ -16,6 +17,8 @@ struct UsageView: View {
     @State private var showingClearConfirm = false
     @State private var exportPath: String?
     @State private var actionError: String?
+    @State private var pendingCardAction: (quota: QuotaItemDTO, action: QuotaItemDTO.QuotaActionDTO)?
+    @State private var cardActionMessage: String?
 
     // 各种折叠状态
     @State private var isAgentsExpanded = true
@@ -141,6 +144,39 @@ struct UsageView: View {
                 Button(String(localized: "取消"), role: .cancel) {}
             } message: {
                 Text(String(localized: "此前的调用将不再计入用量页与图表；账本文件仍保留在服务器上，Key 的预算仍按它们计数。"))
+            }
+            .confirmationDialog(
+                pendingCardAction?.action.label ?? "",
+                isPresented: Binding(
+                    get: { pendingCardAction != nil },
+                    set: { if !$0 { pendingCardAction = nil } }
+                ),
+                titleVisibility: .visible
+            ) {
+                if let pending = pendingCardAction {
+                    Button(pending.action.label) {
+                        let q = pending.quota
+                        let a = pending.action
+                        pendingCardAction = nil
+                        triggerCardAction(quota: q, action: a)
+                    }
+                }
+                Button(String(localized: "取消"), role: .cancel) { pendingCardAction = nil }
+            } message: {
+                if let confirm = pendingCardAction?.action.confirm {
+                    Text(confirm)
+                }
+            }
+            .alert(
+                String(localized: "操作完成"),
+                isPresented: Binding(
+                    get: { cardActionMessage != nil },
+                    set: { if !$0 { cardActionMessage = nil } }
+                )
+            ) {
+                Button(String(localized: "好"), role: .cancel) { cardActionMessage = nil }
+            } message: {
+                Text(cardActionMessage ?? "")
             }
             .alert(
                 String(localized: "已导出"),
@@ -469,6 +505,27 @@ struct UsageView: View {
         return "\(quota.provider) · \(RoutingFormat.maskString(user, isMasked: maskAccounts))"
     }
 
+    private func triggerCardAction(quota: QuotaItemDTO, action: QuotaItemDTO.QuotaActionDTO) {
+        guard let client = app.client else { return }
+        Task {
+            if let res = await viewModel.runPluginAction(
+                client: client,
+                provider: quota.provider,
+                user: quota.user ?? "",
+                id: action.id
+            ) {
+                if let urlStr = res.url, let url = URL(string: urlStr), url.scheme?.lowercased() == "https" {
+                    openURL(url)
+                }
+                if let msg = res.message, !msg.isEmpty {
+                    cardActionMessage = msg
+                } else if res.url == nil {
+                    cardActionMessage = String(localized: "已完成")
+                }
+            }
+        }
+    }
+
     private func quotaCard(_ quota: QuotaItemDTO) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
@@ -565,7 +622,40 @@ struct UsageView: View {
                                     .foregroundStyle(MagpieTheme.textMuted)
                                     .lineLimit(1)
                             }
+                            if let runsOut = win.runsOut, runsOut > 0,
+                               let runsOutAt = win.runsOutAt, !runsOutAt.isEmpty {
+                                let unitStr = (win.unit?.isEmpty == false) ? " \(win.unit!)" : ""
+                                let amountStr = runsOut.truncatingRemainder(dividingBy: 1) == 0
+                                    ? String(format: "%.0f", runsOut)
+                                    : String(format: "%.1f", runsOut)
+                                Text(String(localized: "将于 \(runsOutAt) 过期 \(amountStr)\(unitStr)"))
+                                    .font(.system(size: 8))
+                                    .foregroundStyle(MagpieTheme.amber)
+                                    .lineLimit(1)
+                            }
                         }
+                    }
+                }
+            }
+
+            if let actions = quota.actions, !actions.isEmpty {
+                HStack(spacing: 6) {
+                    ForEach(actions) { action in
+                        Button {
+                            if let confirm = action.confirm, !confirm.isEmpty {
+                                pendingCardAction = (quota, action)
+                            } else {
+                                triggerCardAction(quota: quota, action: action)
+                            }
+                        } label: {
+                            Text(action.label)
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(MagpieTheme.accent)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .background(MagpieTheme.accentSoft, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
             }

@@ -9,6 +9,7 @@ final class PluginsViewModel {
     var listings: [PluginListingDTO] = []
     var searchHits: [PluginSearchHitDTO] = []
     var updates: PluginUpdatesDTO?
+    var changesByPackage: [String: [PluginChangeDTO]] = [:]
     var hasBun = false
     var bunVersion: String?
     var isMirrorOn = false
@@ -24,7 +25,9 @@ final class PluginsViewModel {
         isLoading = true
         errorMessage = nil
         do {
-            apply(try await client.send(.get("/api/plugins"), as: PluginsResponseDTO.self, timeout: 90))
+            let state = try await client.send(.get("/api/plugins"), as: PluginsResponseDTO.self, timeout: 90)
+            apply(state)
+            await loadChangesIfNeeded(client: client)
         } catch {
             errorMessage = (error as? APIError)?.errorDescription ?? error.localizedDescription
         }
@@ -68,6 +71,20 @@ final class PluginsViewModel {
             updates = try await client.send(.get("/api/plugins/updates"), as: PluginUpdatesDTO.self)
         } catch {
             // 更新检查失败不覆盖主列表错误
+        }
+    }
+
+    func loadChangesIfNeeded(client: MagpieAPIClient) async {
+        let names = Array(Set(plugins.filter(\.hasUpdate).compactMap(\.packageName).filter { !$0.isEmpty })).sorted()
+        guard !names.isEmpty else { return }
+        do {
+            let res = try await client.send(
+                .get("/api/plugins/changes", query: [URLQueryItem(name: "names", value: names.joined(separator: ","))]),
+                as: PluginChangesResponseDTO.self
+            )
+            changesByPackage = res.changes
+        } catch {
+            // 变更日志加载失败不影响插件列表
         }
     }
 

@@ -11,6 +11,9 @@ struct MaskingView: View {
       -d '{"email":"developer@example.com","phone":"+1 415 555 0132"}'
     """
     @State private var showingClearConfirm = false
+    @State private var showingImportMaskingSheet = false
+    @State private var importMaskingText = ""
+    @State private var copiedMaskingNotice = false
     @State private var selectedRecord: MaskingRecordDTO?
     @State private var lastSearchedQuery = ""
 
@@ -152,6 +155,58 @@ struct MaskingView: View {
                     return await viewModel.allow(client: client, placeholder: placeholder)
                 }
                 .presentationDetents([.medium, .large])
+            }
+            .sheet(isPresented: $showingImportMaskingSheet) {
+                importMaskingSheet
+            }
+        }
+    }
+
+    private var importMaskingSheet: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextEditor(text: $importMaskingText)
+                        .font(.caption.monospaced())
+                        .frame(minHeight: 180)
+                } header: {
+                    Text(String(localized: "粘贴另一台 magpie 复制的脱敏配置 JSON"))
+                } footer: {
+                    if let err = viewModel.errorMessage, !err.isEmpty {
+                        Text(err)
+                            .foregroundStyle(MagpieTheme.red)
+                    } else {
+                        Text(String(localized: "仅替换脱敏规则、词表与本地模型配置，不会改动密钥、提供方或端口。"))
+                    }
+                }
+            }
+            .navigationTitle(String(localized: "导入全部脱敏设置"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(String(localized: "取消")) {
+                        showingImportMaskingSheet = false
+                    }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(String(localized: "导入")) {
+                        submitMaskingImport()
+                    }
+                    .disabled(importMaskingText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private func submitMaskingImport() {
+        guard let client = app.client else { return }
+        Task {
+            if await viewModel.importMaskingSettings(client: client, text: importMaskingText) != nil {
+                await app.refresh()
+                importMaskingText = ""
+                showingImportMaskingSheet = false
+                MagpieHaptics.success()
             }
         }
     }
@@ -311,8 +366,78 @@ struct MaskingView: View {
                         set: { setSetting("redactWordsAnyCase", $0) }
                     )
                 )
+
+                divider
+
+                allMaskingSettingsRow
             }
             .magpieCard(padding: 0)
+        }
+    }
+
+    private var allMaskingSettingsRow: some View {
+        HStack(spacing: 12) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(MagpieTheme.accentSoft)
+                    .frame(width: 30, height: 30)
+                Image(systemName: "doc.on.doc")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(MagpieTheme.accent)
+            }
+
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(String(localized: "全部脱敏设置"))
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(MagpieTheme.textPrimary)
+                    if let fp = settings?.maskingPrint, !fp.isEmpty {
+                        Text(fp)
+                            .font(.caption2.monospaced())
+                            .foregroundStyle(MagpieTheme.textMuted)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1)
+                            .background(MagpieTheme.pill, in: Capsule())
+                    }
+                }
+                Text(copiedMaskingNotice
+                    ? String(localized: "已复制脱敏配置到剪贴板")
+                    : String(localized: "在多台局域网 magpie 间复制或整套导入脱敏指纹配置"))
+                    .font(.caption2)
+                    .foregroundStyle(copiedMaskingNotice ? MagpieTheme.green : MagpieTheme.textMuted)
+            }
+
+            Spacer(minLength: 8)
+
+            if let set = settings?.maskingSet {
+                Button(String(localized: "复制")) {
+                    copyMaskingSet(set)
+                }
+                .font(.caption.weight(.semibold))
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            }
+
+            Button(String(localized: "导入…")) {
+                viewModel.errorMessage = nil
+                showingImportMaskingSheet = true
+            }
+            .font(.caption.weight(.semibold))
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+    }
+
+    private func copyMaskingSet(_ set: JSONValue) {
+        let enc = JSONEncoder()
+        enc.outputFormatting = [.prettyPrinted, .sortedKeys]
+        if let data = try? enc.encode(set),
+           let str = String(data: data, encoding: .utf8) {
+            UIPasteboard.general.string = str
+            copiedMaskingNotice = true
+            MagpieHaptics.light()
         }
     }
 

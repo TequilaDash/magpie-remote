@@ -20,6 +20,7 @@ final class GroupsViewModel {
     var jsRoutings: [JSRoutingDTO] = []
     var links: [String: GroupShareMineDTO] = [:]
     var fromLinks: [String: GroupShareFromDTO] = [:]
+    var savingsByGroup: [String: GroupSavingDTO] = [:]
     var isLoading = false
     var isOperating = false
     var errorMessage: String?
@@ -30,8 +31,13 @@ final class GroupsViewModel {
         isLoading = true
         errorMessage = nil
         do {
-            let res = try await client.send(.get("/api/groups"), as: GroupsResponseDTO.self)
+            async let groupsTask = client.send(.get("/api/groups"), as: GroupsResponseDTO.self)
+            async let savingsTask = try? client.send(.get("/api/groups/savings"), as: [String: GroupSavingDTO].self)
+            let res = try await groupsTask
             apply(res)
+            if let savings = await savingsTask {
+                savingsByGroup = savings
+            }
         } catch {
             errorMessage = (error as? APIError)?.errorDescription ?? error.localizedDescription
         }

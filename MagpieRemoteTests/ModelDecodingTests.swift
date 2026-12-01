@@ -858,4 +858,103 @@ final class ModelDecodingTests: XCTestCase {
         XCTAssertEqual(groups.groups.first?.memberInfo?.first?.released, "2026-03")
         XCTAssertTrue(groups.groups.first?.memberInfo?.first?.canTestIndividually == true)
     }
+
+    func testUpstreamSync20261201() throws {
+        // GroupRouting: free-cheap
+        XCTAssertTrue(GroupRouting.editable.contains(where: { $0.id == "free-cheap" }))
+        XCTAssertFalse(GroupRouting.shortName("free-cheap").isEmpty)
+
+        // GroupDTO: deciding, corrections & GroupSavingDTO
+        let groupJSON = """
+        {
+          "id": "smart",
+          "ref": "group/smart",
+          "name": "Smart",
+          "deciding": {"turns": 12, "median": 480, "p95": 1900},
+          "corrections": [{"member": "a/m", "turns": 9, "corrected": 3}]
+        }
+        """.data(using: .utf8)!
+        let group = try JSONDecoder().decode(GroupDTO.self, from: groupJSON)
+        XCTAssertEqual(group.deciding?.turns, 12)
+        XCTAssertEqual(group.deciding?.median, 480)
+        XCTAssertEqual(group.deciding?.p95, 1900)
+        XCTAssertEqual(group.corrections?.first?.member, "a/m")
+        XCTAssertEqual(group.corrections?.first?.corrected, 3)
+
+        let savingJSON = """
+        {"smart": {"cost": 1.95, "alone": 8.25, "member": "B/dear", "calls": 40, "unpriced": 2}}
+        """.data(using: .utf8)!
+        let savings = try JSONDecoder().decode([String: GroupSavingDTO].self, from: savingJSON)
+        XCTAssertEqual(savings["smart"]?.member, "B/dear")
+        XCTAssertEqual(savings["smart"]?.saved ?? 0, 6.30, accuracy: 0.001)
+
+        // ProviderDTO: audio models, takesHTTP1, agyOn/agyPicked
+        let provJSON = """
+        {
+          "id": "agy-cli",
+          "name": "Antigravity CLI",
+          "transcribeIds": ["whisper-1"],
+          "speechIds": ["tts-1"],
+          "audioNames": {"tts-1": "My voice"},
+          "apiModels": true,
+          "takesHTTP1": true,
+          "account": {"user": "a@x.com", "agyOn": "b@x.com", "agyPicked": "a@x.com"}
+        }
+        """.data(using: .utf8)!
+        let prov = try JSONDecoder().decode(ProviderDTO.self, from: provJSON)
+        XCTAssertEqual(prov.transcribeIds, ["whisper-1"])
+        XCTAssertEqual(prov.speechIds, ["tts-1"])
+        XCTAssertEqual(prov.audioNames?["tts-1"], "My voice")
+        XCTAssertEqual(prov.apiModels, true)
+        XCTAssertEqual(prov.takesHTTP1, true)
+        XCTAssertEqual(prov.agyOn, "b@x.com")
+        XCTAssertEqual(prov.agyPicked, "a@x.com")
+
+        // OpenRouterEndpointDTO
+        let epJSON = """
+        [{"slug": "deepinfra/fp4", "name": "DeepInfra", "quant": "fp4", "context": 131072, "input": 0.2, "output": 0.6}]
+        """.data(using: .utf8)!
+        let eps = try JSONDecoder().decode([OpenRouterEndpointDTO].self, from: epJSON)
+        XCTAssertEqual(eps.first?.slug, "deepinfra/fp4")
+        XCTAssertEqual(eps.first?.context, 131072)
+
+        // QuotaItemDTO: actions, runsOut, runsOutAt
+        let quotaJSON = """
+        [{
+          "provider": "codearts",
+          "name": "CodeArts",
+          "user": "u@x.com",
+          "actions": [{"id": "use-reset", "label": "Use reset", "confirm": "Spend 1 reset?"}],
+          "windows": [{"name": "总积分", "used": 20, "runsOut": 232.4, "runsOutAt": "2026-12-03", "unit": "credits"}]
+        }]
+        """.data(using: .utf8)!
+        let quotas = try JSONDecoder().decode([QuotaItemDTO].self, from: quotaJSON)
+        XCTAssertEqual(quotas.first?.actions?.first?.id, "use-reset")
+        XCTAssertEqual(quotas.first?.windows?.first?.runsOut, 232.4)
+        XCTAssertEqual(quotas.first?.windows?.first?.runsOutAt, "2026-12-03")
+
+        // SettingsDTO: pushoverSet, telegramAPI, maskingPrint, modelUpstreams
+        let settingsJSON = """
+        {
+          "pushoverSet": true,
+          "telegramAPI": "https://tg.example.com/bot",
+          "maskingPrint": "abcd1234",
+          "maskingSet": {"kind": "magpie-masking", "version": 1},
+          "modelUpstreams": {"openrouter/deepseek-v3": "deepinfra"}
+        }
+        """.data(using: .utf8)!
+        let st = try JSONDecoder().decode(SettingsDTO.self, from: settingsJSON)
+        XCTAssertEqual(st.pushoverSet, true)
+        XCTAssertEqual(st.telegramAPI, "https://tg.example.com/bot")
+        XCTAssertEqual(st.maskingPrint, "abcd1234")
+        XCTAssertEqual(st.maskingSet?.string("kind"), "magpie-masking")
+        XCTAssertEqual(st.modelUpstreams?["openrouter/deepseek-v3"], "deepinfra")
+
+        // PluginChangesResponseDTO
+        let changesJSON = """
+        {"changes": {"@magpie-community/opencode-agy-cli-auth": [{"version": "0.1.176", "date": "2026-11-30", "text": "keep session dir"}]}}
+        """.data(using: .utf8)!
+        let changes = try JSONDecoder().decode(PluginChangesResponseDTO.self, from: changesJSON)
+        XCTAssertEqual(changes.changes["@magpie-community/opencode-agy-cli-auth"]?.first?.version, "0.1.176")
+    }
 }

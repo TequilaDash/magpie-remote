@@ -38,6 +38,8 @@ struct SettingsDTO: Codable, Sendable, Hashable {
     var redactModelDir: String?
     var redactWordsAnyCase: Bool?
     var hideRequestText: Bool?
+    var maskingPrint: String?
+    var maskingSet: JSONValue?
 
     // 专属优化与状态
     var claudeCacheEnabled: Bool?
@@ -57,6 +59,7 @@ struct SettingsDTO: Codable, Sendable, Hashable {
     var codexResetWait: Int?
     var agentCompactPcts: [String: Int]?
     var picksJoin: [String]?
+    var modelUpstreams: [String: String]?
     var routerAllTools: Bool?
     var routerNoCode: Bool?
     var requestArchiveMB: Int?
@@ -71,7 +74,9 @@ struct SettingsDTO: Codable, Sendable, Hashable {
     var barkDaily: String?
     var telegramChat: String?
     var telegramSet: Bool?
+    var telegramAPI: String?
     var discordSet: Bool?
+    var pushoverSet: Bool?
 
     // 官方设置页其余可确认的开关与状态
     var awake: Bool?
@@ -184,12 +189,17 @@ struct SettingsDTO: Codable, Sendable, Hashable {
         self.codexResetWait = try? container.decodeIfPresent(Int.self, forKey: .codexResetWait)
         self.agentCompactPcts = try? container.decodeIfPresent([String: Int].self, forKey: .agentCompactPcts)
         self.picksJoin = try? container.decodeIfPresent([String].self, forKey: .picksJoin)
+        self.modelUpstreams = try? container.decodeIfPresent([String: String].self, forKey: .modelUpstreams)
+        self.maskingPrint = try? container.decodeIfPresent(String.self, forKey: .maskingPrint)
+        self.maskingSet = try? container.decodeIfPresent(JSONValue.self, forKey: .maskingSet)
         self.barkKeySet = try? container.decodeIfPresent(Bool.self, forKey: .barkKeySet)
         self.barkServer = try? container.decodeIfPresent(String.self, forKey: .barkServer)
         self.barkDaily = try? container.decodeIfPresent(String.self, forKey: .barkDaily)
         self.telegramChat = try? container.decodeIfPresent(String.self, forKey: .telegramChat)
         self.telegramSet = try? container.decodeIfPresent(Bool.self, forKey: .telegramSet)
+        self.telegramAPI = try? container.decodeIfPresent(String.self, forKey: .telegramAPI)
         self.discordSet = try? container.decodeIfPresent(Bool.self, forKey: .discordSet)
+        self.pushoverSet = try? container.decodeIfPresent(Bool.self, forKey: .pushoverSet)
         self.gpuRendering = try? container.decodeIfPresent(Bool.self, forKey: .gpuRendering)
         self.inContainer = try? container.decodeIfPresent(Bool.self, forKey: .inContainer)
 
@@ -240,17 +250,17 @@ struct SettingsDTO: Codable, Sendable, Hashable {
         case dayStart, quotaLeft, chineseUnits, contrast, inUncached, timeZone
         case lan, lanKeyId, gatewayConversations, proxyNow, proxySource, proxies
         case redact, redactPersonal, redactModel
-        case redactShape, redactModelName, redactModelDir, redactWordsAnyCase, hideRequestText
+        case redactShape, redactModelName, redactModelDir, redactWordsAnyCase, hideRequestText, maskingPrint, maskingSet
         case claudeCacheEnabled = "claudeCache"
         case claudeAttributionOff = "claudeAttribution"
         case claudeAttributionRaw
         case claudeNoExtraUsage, claudeRegionHold, claudeWaysOut
         case visionAutoModel = "visionAuto"
         case imageResolution, bareModelIDs, bareModelIDsOnly, codexSuggestions
-        case codexResetDaysLeast, codexResetDaysMost, codexResetWait, agentCompactPcts, picksJoin
+        case codexResetDaysLeast, codexResetDaysMost, codexResetWait, agentCompactPcts, picksJoin, modelUpstreams
         case routerAllTools, routerNoCode, requestArchiveMB, trayAnthropicMark
         case version, gateway, dir
-        case barkKeySet, barkServer, barkDaily, telegramChat, telegramSet, discordSet
+        case barkKeySet, barkServer, barkDaily, telegramChat, telegramSet, telegramAPI, discordSet, pushoverSet
         case awake = "\u{6B}\u{65}\u{65}\u{70}\u{41}\u{77}\u{61}\u{6B}\u{65}"
         case fullContext, codexAgentsV1, trayUsageEvery, quotaReads, plainNames, gpuRendering, inContainer
         case otel

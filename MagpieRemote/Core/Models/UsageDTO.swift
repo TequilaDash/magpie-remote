@@ -60,6 +60,12 @@ struct UsageExportResultDTO: Codable, Sendable {
     var rows: Int?
 }
 
+/// `POST /api/usage/plugin-action` 的返回。
+struct UsagePluginActionResponseDTO: Codable, Sendable {
+    var message: String?
+    var url: String?
+}
+
 /// 配额项详情
 struct QuotaItemDTO: Codable, Sendable, Identifiable, Hashable {
     var provider: String
@@ -69,9 +75,16 @@ struct QuotaItemDTO: Codable, Sendable, Identifiable, Hashable {
     var balance: String?
     var readError: String?
     var windows: [QuotaWindowDTO]?
+    var actions: [QuotaActionDTO]?
 
     /// 同一 Provider 可能有多个账号，账号名必须参与标识，否则 ForEach 会收到重复 ID。
     var id: String { "\(provider)-\(name)-\(user ?? "")" }
+
+    struct QuotaActionDTO: Codable, Sendable, Identifiable, Hashable {
+        var id: String
+        var label: String
+        var confirm: String?
+    }
 
     struct QuotaWindowDTO: Codable, Sendable, Identifiable, Hashable {
         var name: String
@@ -82,6 +95,8 @@ struct QuotaItemDTO: Codable, Sendable, Identifiable, Hashable {
         var period: Int64?
         var limit: Double?
         var unit: String?
+        var runsOut: Double?
+        var runsOutAt: String?
 
         var id: String { name }
 

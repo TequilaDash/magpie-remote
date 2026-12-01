@@ -47,6 +47,7 @@ struct GroupDetailView: View {
                         .magpieCard(padding: 12)
                     }
                     strategyCard(group)
+                    routingMetricsCard(group)
                     if group.routing == "manual" {
                         pickCard(group)
                     }
@@ -193,6 +194,55 @@ struct GroupDetailView: View {
     }
 
     // MARK: - 策略
+    @ViewBuilder
+    private func routingMetricsCard(_ group: GroupDTO) -> some View {
+        let saving = activeVM.savingsByGroup[group.id]
+        let hasSaving = (saving?.saved ?? 0) >= 0.01
+        let deciding = group.deciding
+        let corrections = group.corrections?.filter { $0.turns > 0 } ?? []
+        let showCorrections = (group.decides != true) && !corrections.isEmpty
+
+        if hasSaving || deciding != nil || showCorrections {
+            VStack(alignment: .leading, spacing: 8) {
+                if let saving, hasSaving {
+                    HStack(spacing: 8) {
+                        Image(systemName: "chart.line.downtrend.xyaxis")
+                            .font(.caption)
+                            .foregroundStyle(MagpieTheme.green)
+                        Text(String(localized: "近 7 天节省 \(String(format: "$%.2f", saving.saved))（相比单用 \(saving.member) \(String(format: "$%.2f", saving.alone))）"))
+                            .font(.caption)
+                            .foregroundStyle(MagpieTheme.textPrimary)
+                        Spacer(minLength: 0)
+                    }
+                }
+                if let deciding {
+                    HStack(spacing: 8) {
+                        Image(systemName: "clock")
+                            .font(.caption)
+                            .foregroundStyle(MagpieTheme.accent)
+                        Text(String(localized: "分类器等待：中位 \(deciding.median)ms · P95 \(deciding.p95)ms（\(deciding.turns) 轮）"))
+                            .font(.caption)
+                            .foregroundStyle(MagpieTheme.textSecondary)
+                        Spacer(minLength: 0)
+                    }
+                }
+                if showCorrections {
+                    let summary = corrections.prefix(4).map { "\($0.member) \($0.corrected)/\($0.turns)" }.joined(separator: " · ")
+                    HStack(alignment: .top, spacing: 8) {
+                        Image(systemName: "arrow.uturn.backward.circle")
+                            .font(.caption)
+                            .foregroundStyle(MagpieTheme.amber)
+                        Text(String(localized: "纠正率：\(summary)"))
+                            .font(.caption)
+                            .foregroundStyle(MagpieTheme.textSecondary)
+                        Spacer(minLength: 0)
+                    }
+                }
+            }
+            .magpieCard(padding: 12)
+        }
+    }
+
     private func strategyCard(_ group: GroupDTO) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
