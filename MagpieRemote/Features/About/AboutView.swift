@@ -52,35 +52,35 @@ struct AboutView: View {
         [
             AboutLink(
                 title: "GitHub",
-                subtitle: "查看 Magpie Remote 源码与更新",
+                subtitle: String(localized: "查看 Magpie Remote 源码与更新"),
                 icon: "chevron.left.forwardslash.chevron.right",
                 url: Self.repository,
                 tint: MagpieTheme.accent
             ),
             AboutLink(
-                title: "反馈问题",
-                subtitle: "在 Magpie Remote Issues 报告问题或提出建议",
+                title: String(localized: "反馈问题"),
+                subtitle: String(localized: "在 Magpie Remote Issues 报告问题或提出建议"),
                 icon: "exclamationmark.bubble.fill",
                 url: Self.issues,
                 tint: MagpieTheme.amber
             ),
             AboutLink(
-                title: "开发者 X",
-                subtitle: "关注 Magpie Remote 的最新动态",
+                title: String(localized: "开发者 X"),
+                subtitle: String(localized: "关注 Magpie Remote 的最新动态"),
                 icon: "at",
                 url: "https://twitter.com/st7evechou",
                 tint: MagpieTheme.cyan
             ),
             AboutLink(
                 title: "Telegram",
-                subtitle: "加入交流群，和其他用户一起讨论",
+                subtitle: String(localized: "加入交流群，和其他用户一起讨论"),
                 icon: "paperplane.fill",
                 url: "https://t.me/st7evee",
                 tint: MagpieTheme.green
             ),
             AboutLink(
-                title: "邮件反馈",
-                subtitle: "把使用体验和建议直接发给我",
+                title: String(localized: "邮件反馈"),
+                subtitle: String(localized: "把使用体验和建议直接发给我"),
                 icon: "envelope.fill",
                 url: "mailto:zxfccmm@gmail.com?subject=Feedback%20for%20Magpie%20Remote",
                 tint: MagpieTheme.purple
@@ -92,28 +92,28 @@ struct AboutView: View {
         [
             AboutLink(
                 title: "magpie",
-                subtitle: "本地 AI 网关，App 的全部管理能力来自它",
+                subtitle: String(localized: "本地 AI 网关，App 的全部管理能力来自它"),
                 icon: "bird.fill",
                 url: Self.magpieRepository,
                 tint: MagpieTheme.accent
             ),
             AboutLink(
                 title: "SwiftUI",
-                subtitle: "声明式界面、动画与 Liquid Glass",
+                subtitle: String(localized: "声明式界面、动画与 Liquid Glass"),
                 icon: "swift",
                 url: "https://developer.apple.com/xcode/swiftui/",
                 tint: MagpieTheme.amber
             ),
             AboutLink(
                 title: "SwiftData",
-                subtitle: "本机连接与状态持久化",
+                subtitle: String(localized: "本机连接与状态持久化"),
                 icon: "externaldrive.fill",
                 url: "https://developer.apple.com/xcode/swiftdata/",
                 tint: MagpieTheme.cyan
             ),
             AboutLink(
                 title: "Keychain Services",
-                subtitle: "Web Key 与凭据的安全存储",
+                subtitle: String(localized: "Web Key 与凭据的安全存储"),
                 icon: "key.fill",
                 url: "https://developer.apple.com/documentation/security/keychain_services",
                 tint: MagpieTheme.purple
@@ -125,102 +125,102 @@ struct AboutView: View {
         [
             AboutCapability(
                 id: "providers",
-                title: "模型提供商",
-                subtitle: "模型来源、密钥与目录",
-                detail: "集中管理 magpie 的所有模型来源：多 Key、多账号轮换、端点与协议、模型可用性，以及每个模型的上下文和推理档。",
+                title: String(localized: "模型提供商"),
+                subtitle: String(localized: "模型来源、密钥与目录"),
+                detail: String(localized: "集中管理 magpie 的所有模型来源：多 Key、多账号轮换、端点与协议、模型可用性，以及每个模型的上下文和推理档。"),
                 highlights: [
-                    "管理 Chat、Responses、Anthropic 与 Gemini 端点",
-                    "多密钥与订阅账号自动轮换",
-                    "按模型设置上下文、输出上限与图片能力",
+                    String(localized: "管理 Chat、Responses、Anthropic 与 Gemini 端点"),
+                    String(localized: "多密钥与订阅账号自动轮换"),
+                    String(localized: "按模型设置上下文、输出上限与图片能力"),
                 ],
                 actions: [
-                    AboutLink(title: "查看 Magpie Remote 源码", icon: "chevron.left.forwardslash.chevron.right", url: Self.repository, tint: MagpieTheme.amber),
-                    AboutLink(title: "反馈问题", icon: "exclamationmark.bubble.fill", url: Self.issues, tint: MagpieTheme.amber),
+                    AboutLink(title: String(localized: "查看 Magpie Remote 源码"), icon: "chevron.left.forwardslash.chevron.right", url: Self.repository, tint: MagpieTheme.amber),
+                    AboutLink(title: String(localized: "反馈问题"), icon: "exclamationmark.bubble.fill", url: Self.issues, tint: MagpieTheme.amber),
                 ],
                 icon: "key.radiowaves.forward",
                 tint: MagpieTheme.amber
             ),
             AboutCapability(
                 id: "agents",
-                title: "智能体",
+                title: String(localized: "智能体"),
                 subtitle: "Claude Code、Codex、Gemini CLI",
-                detail: "查看并修改每个 Agent 正在使用的模型与配置，不必登录远端机器，也不用记口令。",
+                detail: String(localized: "查看并修改每个 Agent 正在使用的模型与配置，不必登录远端机器，也不用记口令。"),
                 highlights: [
-                    "一键为本地 Agent 切换模型",
-                    "读取并展示 Agent 配置文件",
-                    "连接状态、版本与配置诊断",
+                    String(localized: "一键为本地 Agent 切换模型"),
+                    String(localized: "读取并展示 Agent 配置文件"),
+                    String(localized: "连接状态、版本与配置诊断"),
                 ],
                 actions: [
-                    AboutLink(title: "查看 Magpie Remote 源码", icon: "chevron.left.forwardslash.chevron.right", url: Self.repository, tint: MagpieTheme.accent),
-                    AboutLink(title: "反馈问题", icon: "exclamationmark.bubble.fill", url: Self.issues, tint: MagpieTheme.accent),
+                    AboutLink(title: String(localized: "查看 Magpie Remote 源码"), icon: "chevron.left.forwardslash.chevron.right", url: Self.repository, tint: MagpieTheme.accent),
+                    AboutLink(title: String(localized: "反馈问题"), icon: "exclamationmark.bubble.fill", url: Self.issues, tint: MagpieTheme.accent),
                 ],
                 icon: "terminal",
                 tint: MagpieTheme.accent
             ),
             AboutCapability(
                 id: "routing",
-                title: "路由与负载均衡",
-                subtitle: "智能选择、故障转移",
-                detail: "通过路由组与策略把请求分配到不同 Provider，支持权重、限流、优先级与故障转移。",
+                title: String(localized: "路由与负载均衡"),
+                subtitle: String(localized: "智能选择、故障转移"),
+                detail: String(localized: "通过路由组与策略把请求分配到不同 Provider，支持权重、限流、优先级与故障转移。"),
                 highlights: [
-                    "路由组与策略模板",
-                    "实时决策链与候选来源",
-                    "按账号配额自动切换",
+                    String(localized: "路由组与策略模板"),
+                    String(localized: "实时决策链与候选来源"),
+                    String(localized: "按账号配额自动切换"),
                 ],
                 actions: [
-                    AboutLink(title: "查看 Magpie Remote 源码", icon: "chevron.left.forwardslash.chevron.right", url: Self.repository, tint: MagpieTheme.purple),
-                    AboutLink(title: "反馈问题", icon: "exclamationmark.bubble.fill", url: Self.issues, tint: MagpieTheme.purple),
+                    AboutLink(title: String(localized: "查看 Magpie Remote 源码"), icon: "chevron.left.forwardslash.chevron.right", url: Self.repository, tint: MagpieTheme.purple),
+                    AboutLink(title: String(localized: "反馈问题"), icon: "exclamationmark.bubble.fill", url: Self.issues, tint: MagpieTheme.purple),
                 ],
                 icon: "arrow.triangle.branch",
                 tint: MagpieTheme.purple
             ),
             AboutCapability(
                 id: "usage",
-                title: "用量与配额",
-                subtitle: "Token、成本与账户余量",
-                detail: "按 Agent、模型、账号与网关 Key 汇总调用量、Token、缓存和成本，并查看各账号的剩余配额。",
+                title: String(localized: "用量与配额"),
+                subtitle: String(localized: "Token、成本与账户余量"),
+                detail: String(localized: "按 Agent、模型、账号与网关 Key 汇总调用量、Token、缓存和成本，并查看各账号的剩余配额。"),
                 highlights: [
-                    "实时请求与 Token 统计",
-                    "账户配额、余额与重置时间",
-                    "按时间范围查看趋势与热力图",
+                    String(localized: "实时请求与 Token 统计"),
+                    String(localized: "账户配额、余额与重置时间"),
+                    String(localized: "按时间范围查看趋势与热力图"),
                 ],
                 actions: [
-                    AboutLink(title: "查看 Magpie Remote 源码", icon: "chevron.left.forwardslash.chevron.right", url: Self.repository, tint: MagpieTheme.green),
-                    AboutLink(title: "反馈问题", icon: "exclamationmark.bubble.fill", url: Self.issues, tint: MagpieTheme.green),
+                    AboutLink(title: String(localized: "查看 Magpie Remote 源码"), icon: "chevron.left.forwardslash.chevron.right", url: Self.repository, tint: MagpieTheme.green),
+                    AboutLink(title: String(localized: "反馈问题"), icon: "exclamationmark.bubble.fill", url: Self.issues, tint: MagpieTheme.green),
                 ],
                 icon: "chart.bar.xaxis",
                 tint: MagpieTheme.green
             ),
             AboutCapability(
                 id: "sessions",
-                title: "会话",
-                subtitle: "历史记录与转录",
-                detail: "浏览 magpie 记录的历史会话，查看每次会话使用的模型、Token 与成本，并导出完整转录。",
+                title: String(localized: "会话"),
+                subtitle: String(localized: "历史记录与转录"),
+                detail: String(localized: "浏览 magpie 记录的历史会话，查看每次会话使用的模型、Token 与成本，并导出完整转录。"),
                 highlights: [
-                    "按 Agent 与会话检索",
-                    "查看完整对话转写",
-                    "统计每次会话的成本",
+                    String(localized: "按 Agent 与会话检索"),
+                    String(localized: "查看完整对话转写"),
+                    String(localized: "统计每次会话的成本"),
                 ],
                 actions: [
-                    AboutLink(title: "查看 Magpie Remote 源码", icon: "chevron.left.forwardslash.chevron.right", url: Self.repository, tint: MagpieTheme.cyan),
-                    AboutLink(title: "反馈问题", icon: "exclamationmark.bubble.fill", url: Self.issues, tint: MagpieTheme.cyan),
+                    AboutLink(title: String(localized: "查看 Magpie Remote 源码"), icon: "chevron.left.forwardslash.chevron.right", url: Self.repository, tint: MagpieTheme.cyan),
+                    AboutLink(title: String(localized: "反馈问题"), icon: "exclamationmark.bubble.fill", url: Self.issues, tint: MagpieTheme.cyan),
                 ],
                 icon: "bubble.left.and.bubble.right",
                 tint: MagpieTheme.cyan
             ),
             AboutCapability(
                 id: "masking",
-                title: "隐私脱敏",
-                subtitle: "发送前过滤敏感信息",
-                detail: "在请求发往 Provider 前替换密钥、邮箱、电话等敏感内容，并在截图时隐藏账号名。",
+                title: String(localized: "隐私脱敏"),
+                subtitle: String(localized: "发送前过滤敏感信息"),
+                detail: String(localized: "在请求发往 Provider 前替换密钥、邮箱、电话等敏感内容，并在截图时隐藏账号名。"),
                 highlights: [
-                    "可自定义脱敏规则",
-                    "按 Provider 控制是否跳过脱敏",
-                    "路由与用量页面一键隐藏账号",
+                    String(localized: "可自定义脱敏规则"),
+                    String(localized: "按 Provider 控制是否跳过脱敏"),
+                    String(localized: "路由与用量页面一键隐藏账号"),
                 ],
                 actions: [
-                    AboutLink(title: "查看 Magpie Remote 源码", icon: "chevron.left.forwardslash.chevron.right", url: Self.repository, tint: MagpieTheme.pink),
-                    AboutLink(title: "反馈问题", icon: "exclamationmark.bubble.fill", url: Self.issues, tint: MagpieTheme.pink),
+                    AboutLink(title: String(localized: "查看 Magpie Remote 源码"), icon: "chevron.left.forwardslash.chevron.right", url: Self.repository, tint: MagpieTheme.pink),
+                    AboutLink(title: String(localized: "反馈问题"), icon: "exclamationmark.bubble.fill", url: Self.issues, tint: MagpieTheme.pink),
                 ],
                 icon: "shield.lefthalf.filled",
                 tint: MagpieTheme.pink
@@ -249,10 +249,10 @@ struct AboutView: View {
                     AboutCapabilityCarousel(capabilities: capabilities)
                         .aboutReveal(appeared: appeared, delay: introDelay * 2, reduceMotion: reduceMotion)
 
-                    AboutLinkSection(title: "连接与反馈", links: connectLinks)
+                    AboutLinkSection(title: String(localized: "连接与反馈"), links: connectLinks)
                         .aboutReveal(appeared: appeared, delay: introDelay * 3, reduceMotion: reduceMotion)
 
-                    AboutLinkSection(title: "特别感谢", links: thanksLinks)
+                    AboutLinkSection(title: String(localized: "特别感谢"), links: thanksLinks)
                         .aboutReveal(appeared: appeared, delay: introDelay * 4, reduceMotion: reduceMotion)
 
                     AboutLegalSection {
@@ -354,7 +354,7 @@ private struct AboutCapabilityCarousel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            AboutSectionTitle(title: "核心能力")
+            AboutSectionTitle(title: String(localized: "核心能力"))
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 12) {
@@ -589,7 +589,7 @@ private struct AboutLegalSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            AboutSectionTitle(title: "法律与隐私")
+            AboutSectionTitle(title: String(localized: "法律与隐私"))
 
             VStack(alignment: .leading, spacing: 12) {
                 Button {
@@ -737,13 +737,15 @@ private extension View {
 struct PrivacyPolicyView: View {
     @Environment(\.dismiss) private var dismiss
 
-    private let paragraphs: [(String, String)] = [
-        ("这是一个客户端", "Magpie Remote 只是你自建 magpie 实例的原生客户端。它不会创建账号，也不会上传你的数据到开发者服务器。"),
-        ("本机保存的内容", "连接地址、Web Key 与界面偏好保存在这台设备上。Web Key 使用 Keychain Services 存储，连接记录使用 SwiftData 持久化。"),
-        ("网络请求", "当你浏览页面、执行测试或修改配置时，App 会直接请求你配置的 magpie 网关。请求内容由你的网关处理，处理方式取决于你自己的部署。"),
-        ("不包含追踪", "App 不包含分析、广告或第三方追踪 SDK，也不会在后台收集使用行为。"),
-        ("删除数据", "断开或删除连接时，App 会移除对应的本机连接记录与 Keychain 中的 Web Key。"),
-    ]
+    private var paragraphs: [(String, String)] {
+        [
+            (String(localized: "这是一个客户端"), String(localized: "Magpie Remote 只是你自建 magpie 实例的原生客户端。它不会创建账号，也不会上传你的数据到开发者服务器。")),
+            (String(localized: "本机保存的内容"), String(localized: "连接地址、Web Key 与界面偏好保存在这台设备上。Web Key 使用 Keychain Services 存储，连接记录使用 SwiftData 持久化。")),
+            (String(localized: "网络请求"), String(localized: "当你浏览页面、执行测试或修改配置时，App 会直接请求你配置的 magpie 网关。请求内容由你的网关处理，处理方式取决于你自己的部署。")),
+            (String(localized: "不包含追踪"), String(localized: "App 不包含分析、广告或第三方追踪 SDK，也不会在后台收集使用行为。")),
+            (String(localized: "删除数据"), String(localized: "断开或删除连接时，App 会移除对应的本机连接记录与 Keychain 中的 Web Key。")),
+        ]
+    }
 
     var body: some View {
         NavigationStack {

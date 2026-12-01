@@ -203,7 +203,7 @@ final class MagpieAPIClient: Sendable {
     /// 并移除 `settingsJSON` 中仅用于展示且覆盖原字段类型的只读 `proxies` 字段。
     static func mergedSettingsBody<V: Encodable>(baseJSON: Data, key: String, value: V) throws -> Data {
         guard var dict = try JSONSerialization.jsonObject(with: baseJSON) as? [String: Any] else {
-            throw APIError.decoding("无法解析当前服务端设置对象")
+            throw APIError.decoding(String(localized: "无法解析当前服务端设置对象"))
         }
         dict.removeValue(forKey: "proxies")
         dict.removeValue(forKey: "gpu")
