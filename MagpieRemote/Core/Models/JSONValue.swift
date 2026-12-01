@@ -87,6 +87,11 @@ enum JSONValue: Codable, Sendable, Hashable {
         return nil
     }
 
+    var doubleValue: Double? {
+        if case .number(let value) = self { return value }
+        return nil
+    }
+
     /// 读取对象中的字符串字段（找不到或类型不符时 nil）。
     func string(_ key: String) -> String? {
         objectValue?[key]?.stringValue
@@ -98,5 +103,9 @@ enum JSONValue: Codable, Sendable, Hashable {
 
     func int(_ key: String) -> Int? {
         objectValue?[key]?.intValue
+    }
+
+    func double(_ key: String) -> Double? {
+        objectValue?[key]?.doubleValue
     }
 }

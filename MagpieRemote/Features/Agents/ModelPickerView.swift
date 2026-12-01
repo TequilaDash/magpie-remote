@@ -202,10 +202,12 @@ struct ModelPickerView: View {
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
+            .padding(.bottom, 28)
+            .magpieReadableContent()
         }
         .magpiePageBackground()
         .searchable(text: $searchText, prompt: String(localized: "搜索模型或配置…"))
-        .navigationTitle(field?.label ?? String(localized: "选择模型"))
+        .navigationTitle(field.map { MagpieFieldFormat.displayTitle(for: $0) } ?? String(localized: "选择模型"))
         .navigationBarTitleDisplayMode(.inline)
         .overlay {
             if viewModel.isSaving {

@@ -51,7 +51,7 @@ struct GatewayView: View {
                     callsCard
 
                     MagpieSectionLabel(
-                        title: String(localized: "Gateway Keys"),
+                        title: String(localized: "网关密钥"),
                         detail: "\(viewModel.keys.count)"
                     )
 
@@ -89,9 +89,11 @@ struct GatewayView: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
+                .padding(.bottom, 28)
+                .magpieReadableContent()
             }
             .magpiePageBackground()
-            .searchable(text: $searchText, prompt: String(localized: "搜索网关 Key…"))
+            .searchable(text: $searchText, prompt: String(localized: "搜索网关密钥…"))
             .navigationTitle(String(localized: "网关"))
             .toolbarBackground(.ultraThinMaterial, for: .navigationBar)
             .toolbar {
@@ -116,7 +118,7 @@ struct GatewayView: View {
                         Button {
                             showingAccountGroups = true
                         } label: {
-                            Label(String(localized: "账户组…"), systemImage: "person.2.fill")
+                            Label(String(localized: "账户组"), systemImage: "person.2.fill")
                         }
                     } label: {
                         Image(systemName: "ellipsis.circle")
@@ -142,7 +144,7 @@ struct GatewayView: View {
             }
             .overlay {
                 if viewModel.isLoading && viewModel.keys.isEmpty {
-                    ProgressView(String(localized: "加载网关 Key 列表…"))
+                    ProgressView(String(localized: "加载网关密钥列表…"))
                 }
             }
             .task {
@@ -480,12 +482,7 @@ struct GatewayView: View {
                 VStack(spacing: 0) {
                     ForEach(Array(viewModel.models.prefix(8).enumerated()), id: \.element.id) { index, model in
                         HStack(spacing: 10) {
-                            MagpieIconView(
-                                icon: model.provider,
-                                name: model.providerName ?? model.provider ?? model.id,
-                                size: 26,
-                                cornerRadius: 6
-                            )
+                            GatewayModelIconBadge(model: model)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(model.displayName)
                                     .font(.system(size: 12.5, weight: .medium, design: .monospaced))
@@ -624,10 +621,9 @@ struct GatewayView: View {
 
     private func callTime(_ raw: String?) -> String {
         guard let raw else { return "—" }
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let date = formatter.date(from: raw) {
+        if let date = MagpieDateFormat.parseISO8601(raw) {
             let f = DateFormatter()
+            f.locale = Locale(identifier: "zh_CN")
             f.dateFormat = "HH:mm:ss"
             return f.string(from: date)
         }
@@ -650,11 +646,11 @@ struct GatewayView: View {
                     .foregroundStyle(MagpieTheme.textMuted)
             }
 
-            Text(String(localized: "暂无网关 Key"))
+            Text(String(localized: "暂无网关密钥"))
                 .font(.headline)
                 .foregroundStyle(MagpieTheme.textPrimary)
 
-            Text(String(localized: "网关 Key 可分发给局域网其他设备或终端 Agent 使用，具备独立的额度与路由限制。"))
+            Text(String(localized: "网关密钥可分发给局域网其他设备或终端 Agent 使用，具备独立的额度与路由限制。"))
                 .font(.subheadline)
                 .foregroundStyle(MagpieTheme.textSecondary)
                 .multilineTextAlignment(.center)
@@ -662,7 +658,7 @@ struct GatewayView: View {
             Button {
                 showCreateSheet = true
             } label: {
-                Text(String(localized: "创建第一个 Gateway Key"))
+                Text(String(localized: "创建网关密钥"))
                     .font(.subheadline.weight(.semibold))
                     .padding(.horizontal, 16)
                     .padding(.vertical, 8)
@@ -683,18 +679,18 @@ struct GatewayView: View {
             Form {
                 Section {
                     TextField(String(localized: "密钥名称 (例如 Work Laptop)"), text: $newKeyName)
-                    Toggle(String(localized: "管理员权限 (Admin)"), isOn: $newKeyIsAdmin)
+                    Toggle(String(localized: "管理员权限"), isOn: $newKeyIsAdmin)
                         .tint(MagpieTheme.green)
                         .disabled(newKeyIsReadOnly)
-                    Toggle(String(localized: "只读权限 (仅统计)"), isOn: $newKeyIsReadOnly)
+                    Toggle(String(localized: "只读权限（仅统计）"), isOn: $newKeyIsReadOnly)
                         .tint(MagpieTheme.green)
                 } header: {
                     Text(String(localized: "密钥信息"))
                 } footer: {
-                    Text(String(localized: "管理员权限允许通过此 Key 访问网关的管理接口；只读 Key 只能读取统计，不能调用模型。"))
+                    Text(String(localized: "管理员权限允许通过此密钥访问网关的管理接口；只读密钥只能读取统计，不能调用模型。"))
                 }
             }
-            .navigationTitle(String(localized: "新建 Gateway Key"))
+            .navigationTitle(String(localized: "新建网关密钥"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -837,7 +833,7 @@ private struct GatewayLimitTarget: Identifiable {
 
 /// 一个 Key 的限额编辑器，对齐官方 Gateway 页的限额表单：
 /// 单个限额直接替换，多个限额按 `index` 增删改。
-private struct GatewayLimitEditorSheet: View {
+struct GatewayLimitEditorSheet: View {
     let keyID: String
     let initialSlot: Int
     let viewModel: GatewayViewModel
@@ -957,16 +953,22 @@ private struct GatewayLimitEditorSheet: View {
                 }
 
                 Section {
-                    TextField(String(localized: "不限额留空"), text: $tokens)
-                        .keyboardType(.numbersAndPunctuation)
-                    TextField(String(localized: "不限额留空"), text: $cost)
-                        .keyboardType(.decimalPad)
+                    LabeledContent(String(localized: "Tokens 上限")) {
+                        TextField(String(localized: "不限额留空"), text: $tokens)
+                            .keyboardType(.numbersAndPunctuation)
+                            .multilineTextAlignment(.trailing)
+                    }
+                    LabeledContent(String(localized: "费用上限 (\(app.currency.symbol))")) {
+                        TextField(String(localized: "不限额留空"), text: $cost)
+                            .keyboardType(.decimalPad)
+                            .multilineTextAlignment(.trailing)
+                    }
                     Toggle(String(localized: "计入缓存读取"), isOn: $cacheReads)
                         .tint(MagpieTheme.green)
                 } header: {
                     Text(String(localized: "额度"))
                 } footer: {
-                    Text(String(localized: "Tokens 为每次调用的未缓存输入、输出与缓存写入；成本按 Usage 页价格估算（美元）。两者都填时任一用尽即拒绝。"))
+                    Text(String(localized: "Tokens 为每次调用的未缓存输入、输出与缓存写入；费用上限按当前显示货币（\(app.currency.symbol)）估算。两者都填时任一用尽即拒绝。"))
                 }
 
                 Section {
@@ -1120,7 +1122,12 @@ private struct GatewayLimitEditorSheet: View {
                 selectedAccountWindow = viewModel.accountWindows.first?.id ?? ""
             }
             tokens = limit.tokens.map { String($0) } ?? ""
-            cost = limit.cost.map { String(format: "%g", $0) } ?? ""
+            if let usdCost = limit.cost {
+                let displayed = app.currency.convert(usdCost)
+                cost = String(format: "%g", (displayed * 10000).rounded() / 10000)
+            } else {
+                cost = ""
+            }
             cacheReads = limit.cacheReads ?? false
             scopedModels = limit.models ?? []
         } else {
@@ -1143,13 +1150,17 @@ private struct GatewayLimitEditorSheet: View {
             return
         }
         guard let tokenValue = Self.parseTokenCount(tokens),
-              let costValue = Self.parseCost(cost)
+              let rawCostValue = Self.parseCost(cost)
         else {
-            localError = String(localized: "请输入有效的 tokens 数量与美元成本")
+            localError = String(localized: "请输入有效的 Tokens 数量与费用金额")
             return
         }
+        let costValue: Double = {
+            guard rawCostValue > 0, app.currency.isCNY, app.currency.rate > 0 else { return rawCostValue }
+            return ((rawCostValue / app.currency.rate) * 10_000).rounded() / 10_000
+        }()
         guard tokenValue > 0 || costValue > 0 else {
-            localError = String(localized: "至少填写 tokens 或成本之一")
+            localError = String(localized: "至少填写 Tokens 或费用上限之一")
             return
         }
 
@@ -1259,8 +1270,9 @@ private struct GatewayLimitEditorSheet: View {
 
     static func parseCost(_ raw: String) -> Double? {
         var text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        if text.hasPrefix("$") || text.hasPrefix("＄") {
+        while let first = text.first, ["$", "＄", "¥", "￥"].contains(String(first)) {
             text.removeFirst()
+            text = text.trimmingCharacters(in: .whitespaces)
         }
         if text.isEmpty { return 0 }
         guard let value = Double(text), value >= 0, value.isFinite else { return nil }
@@ -1691,6 +1703,40 @@ private struct GatewayCallSheet: View {
     }
 }
 
+// MARK: - 网关模型图标徽章
+private struct GatewayModelIconBadge: View {
+    let model: GatewayModelDTO
+
+    var body: some View {
+        if model.decides == true {
+            ZStack {
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(MagpieTheme.cyan.opacity(0.14))
+                    .frame(width: 26, height: 26)
+                Image(systemName: "brain.head.profile")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(MagpieTheme.cyan)
+            }
+        } else if model.group == true {
+            ZStack {
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(MagpieTheme.purple.opacity(0.14))
+                    .frame(width: 26, height: 26)
+                Image(systemName: "square.3.layers.3d")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(MagpieTheme.purple)
+            }
+        } else {
+            MagpieIconView(
+                icon: model.icon ?? model.icons?.first ?? model.provider,
+                name: model.providerName ?? model.provider ?? model.id,
+                size: 26,
+                cornerRadius: 6
+            )
+        }
+    }
+}
+
 // MARK: - 全部模型
 private struct GatewayModelsSheet: View {
     let models: [GatewayModelDTO]
@@ -1716,12 +1762,7 @@ private struct GatewayModelsSheet: View {
                     let isOff = viewModel.agentsOff.off.contains(model.id)
                     let keeper = viewModel.agentsOff.keep?[model.id]
                     HStack(spacing: 10) {
-                        MagpieIconView(
-                            icon: model.icon ?? model.icons?.first ?? model.provider,
-                            name: model.providerName ?? model.provider ?? model.id,
-                            size: 26,
-                            cornerRadius: 6
-                        )
+                        GatewayModelIconBadge(model: model)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(model.displayName)
                                 .font(.system(size: 12.5, weight: .medium, design: .monospaced))

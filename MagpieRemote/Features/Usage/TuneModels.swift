@@ -71,10 +71,44 @@ struct TuneAdviceDTO: Codable, Sendable, Identifiable {
         switch knob {
         case "compact": return String(localized: "压缩阈值")
         case "cache": return String(localized: "提示词缓存")
-        case "subcache": return String(localized: "子代理缓存")
-        case "ttl": return String(localized: "缓存时长")
-        default: return knob.capitalized
+        case "subcache", "subagent_cache_ttl": return String(localized: "子代理缓存")
+        case "ttl", "cache_ttl": return String(localized: "提示词缓存时长")
+        default: return knob
         }
+    }
+
+    var effectiveModel: String? {
+        if let model, !model.isEmpty { return model }
+        if let m = compact?.string("model"), !m.isEmpty { return m }
+        return nil
+    }
+
+    var valueTransitionText: String? {
+        let cur = formattedKnobValue(currentValue ?? compact?.int("current").map(String.init))
+        let prop = formattedKnobValue(proposedValue)
+        if let cur, let prop, cur != prop {
+            return String(localized: "当前 \(cur) → 建议 \(prop)")
+        }
+        if let prop {
+            return String(localized: "建议设为 \(prop)")
+        }
+        return nil
+    }
+
+    private func formattedKnobValue(_ raw: String?) -> String? {
+        guard let raw, !raw.isEmpty else { return nil }
+        if knob == "compact", let n = Int(raw), n >= 1000 {
+            return UsageDTO.formatTokens(n)
+        }
+        return raw
+    }
+
+    var savingsPercent: Int? {
+        guard let cost = compact?.double("cost"),
+              let low = compact?.double("low"),
+              cost > 0, low >= 0, cost > low else { return nil }
+        let pct = Int(((cost - low) / cost * 100.0).rounded())
+        return pct > 0 ? pct : nil
     }
 
     var icon: String {
@@ -130,10 +164,17 @@ struct TuneAdviceDTO: Codable, Sendable, Identifiable {
     }
 
     var subtitle: String? {
+        if few == true {
+            return String(localized: "调用样本不足，积累更多记录后自动推算")
+        }
         var parts: [String] = []
         if let calls { parts.append(String(localized: "\(calls) 次调用")) }
         if let window, window > 0 { parts.append(String(localized: "窗口 \(UsageDTO.formatTokens(window))")) }
-        if let savedTokens, savedTokens > 0 { parts.append(String(localized: "预计省 \(UsageDTO.formatTokens(savedTokens))")) }
+        if let savedTokens, savedTokens > 0 {
+            parts.append(String(localized: "预计省 \(UsageDTO.formatTokens(savedTokens))"))
+        } else if let pct = savingsPercent {
+            parts.append(String(localized: "预计节省约 \(pct)% 上下文开销"))
+        }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 }

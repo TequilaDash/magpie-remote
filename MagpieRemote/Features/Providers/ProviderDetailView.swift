@@ -9,6 +9,7 @@ struct ProviderDetailView: View {
     @Environment(AppModel.self) private var app
     @Environment(ProvidersViewModel.self) private var envViewModel: ProvidersViewModel?
     @Environment(\.dismiss) private var dismiss
+    @AppStorage("magpie_mask_accounts") private var maskAccounts = false
     @State private var fallbackViewModel = ProvidersViewModel()
 
     private var activeVM: ProvidersViewModel {
@@ -178,6 +179,8 @@ struct ProviderDetailView: View {
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 14)
+            .padding(.bottom, 28)
+            .magpieReadableContent()
         }
         .magpiePageBackground()
         .navigationTitle(provider?.name ?? String(localized: "Provider"))
@@ -702,7 +705,7 @@ struct ProviderDetailView: View {
                     HStack(spacing: 8) {
                         Image(systemName: "key.viewfinder")
                             .foregroundStyle(MagpieTheme.cyan)
-                        Text(String(localized: "网关密钥访问范围…"))
+                        Text(String(localized: "网关密钥访问范围"))
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(MagpieTheme.textPrimary)
                         Spacer()
@@ -722,7 +725,7 @@ struct ProviderDetailView: View {
                         HStack(spacing: 8) {
                             Image(systemName: "person.badge.shield.checkmark.fill")
                                 .foregroundStyle(MagpieTheme.purple)
-                            Text(String(localized: "按 Agent 固定账号…"))
+                            Text(String(localized: "按 Agent 固定账号"))
                                 .font(.subheadline.weight(.medium))
                                 .foregroundStyle(MagpieTheme.textPrimary)
                             Spacer()
@@ -833,7 +836,7 @@ struct ProviderDetailView: View {
                     }
                 }
 
-                if let masked = key.masked {
+                if let masked = key.masked, masked != key.displayName {
                     Text(masked)
                         .font(.system(size: 10, design: .monospaced))
                         .foregroundStyle(MagpieTheme.textMuted)
@@ -1185,7 +1188,7 @@ struct ProviderDetailView: View {
                     .padding(.bottom, 8)
             } else {
                 LazyVGrid(
-                    columns: [GridItem(.adaptive(minimum: 150), spacing: 8)],
+                    columns: [GridItem(.adaptive(minimum: 220), spacing: 8)],
                     alignment: .leading,
                     spacing: 8
                 ) {
@@ -1353,7 +1356,11 @@ struct ProviderDetailView: View {
                         cornerRadius: 7
                     )
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(provider.accountUser ?? provider.accountAgentName ?? provider.name)
+                        Text(
+                            provider.accountUser.map { MagpiePrivacyMask.maskAccount($0, isMasked: maskAccounts) }
+                                ?? provider.accountAgentName
+                                ?? provider.name
+                        )
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(MagpieTheme.textPrimary)
                             .lineLimit(1)
@@ -1381,7 +1388,7 @@ struct ProviderDetailView: View {
                             Image(systemName: user == provider.accountUser ? "person.crop.circle.fill.badge.checkmark" : "person.crop.circle")
                                 .font(.system(size: 16))
                                 .foregroundStyle(user == provider.accountUser ? MagpieTheme.green : MagpieTheme.textMuted)
-                            Text(user)
+                            Text(MagpiePrivacyMask.maskAccount(user, isMasked: maskAccounts))
                                 .font(.system(size: 12, design: .monospaced))
                                 .foregroundStyle(MagpieTheme.textPrimary)
                                 .lineLimit(1)
@@ -1670,11 +1677,14 @@ struct ProviderDetailView: View {
                         get: { min(max(priceRateDraft, 0), 100) },
                         set: { priceRateDraft = $0 }
                     )
-                    Stepper(value: safePrice, in: 0...100, step: 0.05) {
+                    HStack(spacing: 8) {
                         Text(safePrice.wrappedValue <= 0 ? String(localized: "原价") : String(format: "×%.2f", safePrice.wrappedValue))
                             .font(.system(size: 11, weight: .semibold, design: .monospaced))
                             .foregroundStyle(MagpieTheme.textSecondary)
                             .frame(minWidth: 44, alignment: .trailing)
+                        Stepper("", value: safePrice, in: 0...100, step: 0.05)
+                            .labelsHidden()
+                            .fixedSize()
                     }
                 }
                 .padding(.horizontal, 14)
@@ -1924,7 +1934,7 @@ struct ProviderDetailView: View {
             VStack(spacing: 0) {
                 pickerRow(
                     String(localized: "密钥分发"),
-                    subtitle: String(localized: "多个 Key / 账号之间如何选择"),
+                    subtitle: String(localized: "多账号或多密钥流量分配策略"),
                     icon: "arrow.triangle.2.circlepath",
                     tint: MagpieTheme.green,
                     selection: $routingDraft,
@@ -1945,7 +1955,7 @@ struct ProviderDetailView: View {
 
                 pickerRow(
                     String(localized: "对话保持"),
-                    subtitle: String(localized: "同一会话是否固定在同一账号"),
+                    subtitle: String(localized: "同会话请求的账号亲和策略"),
                     icon: "person.wave.2",
                     tint: MagpieTheme.cyan,
                     selection: $affinityDraft,
@@ -2470,7 +2480,8 @@ struct ProviderDetailView: View {
         selection: Binding<String>,
         options: [(String, String)]
     ) -> some View {
-        HStack(spacing: 12) {
+        let currentLabel = options.first(where: { $0.0 == selection.wrappedValue })?.1 ?? selection.wrappedValue
+        return HStack(spacing: 12) {
             editorGlyph(icon, tint: tint)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
@@ -2481,14 +2492,25 @@ struct ProviderDetailView: View {
                     .foregroundStyle(MagpieTheme.textMuted)
             }
             Spacer(minLength: 8)
-            Picker("", selection: selection) {
-                ForEach(Array(options.enumerated()), id: \.offset) { item in
-                    Text(item.element.1).tag(item.element.0)
+            Menu {
+                Picker("", selection: selection) {
+                    ForEach(Array(options.enumerated()), id: \.offset) { item in
+                        Text(item.element.1).tag(item.element.0)
+                    }
                 }
+            } label: {
+                HStack(spacing: 4) {
+                    Text(currentLabel)
+                        .font(.subheadline.weight(.medium))
+                        .lineLimit(1)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.system(size: 10, weight: .semibold))
+                }
+                .foregroundStyle(MagpieTheme.textSecondary)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(MagpieTheme.pill, in: Capsule())
             }
-            .pickerStyle(.menu)
-            .labelsHidden()
-            .tint(MagpieTheme.textSecondary)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
@@ -2518,11 +2540,14 @@ struct ProviderDetailView: View {
                 get: { min(max(value.wrappedValue, range.lowerBound), range.upperBound) },
                 set: { value.wrappedValue = $0 }
             )
-            Stepper(value: safeVal, in: range, step: step) {
+            HStack(spacing: 8) {
                 Text(safeVal.wrappedValue == 0 ? String(localized: "不限") : "\(safeVal.wrappedValue)")
                     .font(.system(size: 11, weight: .semibold, design: .monospaced))
                     .foregroundStyle(MagpieTheme.textSecondary)
                     .frame(minWidth: 36, alignment: .trailing)
+                Stepper("", value: safeVal, in: range, step: step)
+                    .labelsHidden()
+                    .fixedSize()
             }
         }
         .padding(.horizontal, 14)
@@ -2537,6 +2562,7 @@ struct ProviderDetailView: View {
             Image(systemName: icon)
                 .font(.system(size: 12.5, weight: .semibold))
                 .foregroundStyle(tint)
+                .environment(\.locale, Locale(identifier: "en_US"))
         }
     }
 

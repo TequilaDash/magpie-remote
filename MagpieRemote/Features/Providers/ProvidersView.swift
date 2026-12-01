@@ -173,7 +173,7 @@ struct ProvidersView: View {
                         HStack(spacing: 8) {
                             Image(systemName: "plus.circle.fill")
                                 .font(.body.weight(.semibold))
-                            Text(String(localized: "添加模型提供商 (Provider)"))
+                            Text(String(localized: "添加模型提供商"))
                                 .font(.subheadline.weight(.medium))
                         }
                         .foregroundStyle(MagpieTheme.accent)
@@ -191,11 +191,12 @@ struct ProvidersView: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
-                .padding(.bottom, 24)
+                .padding(.bottom, 28)
+                .magpieReadableContent()
                 .animation(.spring(response: 0.35, dampingFraction: 0.86), value: viewModel.providers.map(\.id))
             }
             .magpiePageBackground()
-            .searchable(text: $searchText, prompt: String(localized: "搜索 Provider 或域名…"))
+            .searchable(text: $searchText, prompt: String(localized: "搜索提供方或域名…"))
             .navigationTitle(String(localized: "模型"))
             .toolbarBackground(.ultraThinMaterial, for: .navigationBar)
             .navigationDestination(for: String.self) { id in
@@ -209,7 +210,7 @@ struct ProvidersView: View {
                         Button {
                             showingOrderSheet = true
                         } label: {
-                            Label(String(localized: "调整 Provider 顺序…"), systemImage: "arrow.up.arrow.down")
+                            Label(String(localized: "调整提供方顺序"), systemImage: "arrow.up.arrow.down")
                         }
                     } label: {
                         Image(systemName: "ellipsis.circle")

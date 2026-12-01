@@ -126,7 +126,7 @@ struct AboutView: View {
             AboutCapability(
                 id: "providers",
                 title: "模型提供商",
-                subtitle: "Provider、Key 与模型目录",
+                subtitle: "模型来源、密钥与目录",
                 detail: "集中管理 magpie 的所有模型来源：多 Key、多账号轮换、端点与协议、模型可用性，以及每个模型的上下文和推理档。",
                 highlights: [
                     "管理 Chat、Responses、Anthropic 与 Gemini 端点",
@@ -198,7 +198,7 @@ struct AboutView: View {
                 detail: "浏览 magpie 记录的历史会话，查看每次会话使用的模型、Token 与成本，并导出完整转录。",
                 highlights: [
                     "按 Agent 与会话检索",
-                    "查看完整 transcript",
+                    "查看完整对话转写",
                     "统计每次会话的成本",
                 ],
                 actions: [
@@ -377,6 +377,7 @@ private struct AboutCapabilityCarousel: View {
             }
             .contentMargins(.horizontal, 0, for: .scrollContent)
             .scrollTargetBehavior(.viewAligned)
+            .scrollClipDisabled()
         }
     }
 }
@@ -417,8 +418,8 @@ private struct AboutCapabilityCard: View {
                 .fill(item.tint.opacity(0.55))
                 .frame(width: 22, height: 4)
         }
-        .padding(11)
-        .frame(width: 150, height: 112)
+        .padding(12)
+        .frame(width: 168, height: 116)
         .background(
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .fill(MagpieTheme.card)

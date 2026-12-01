@@ -477,9 +477,19 @@ private struct LibraryCommandEditorSheet: View {
                             .textInputAutocapitalization(.never)
                     }
                     TextField(String(localized: "简短描述（选填）"), text: $desc)
-                    TextEditor(text: $prompt)
-                        .font(.system(size: 12.5, design: .monospaced))
-                        .frame(minHeight: 160)
+                    ZStack(alignment: .topLeading) {
+                        TextEditor(text: $prompt)
+                            .font(.system(size: 12.5, design: .monospaced))
+                            .frame(minHeight: 160)
+                        if prompt.isEmpty {
+                            Text(String(localized: "输入命令提示词内容（可使用 $ARGUMENTS 接收参数）…"))
+                                .font(.system(size: 12.5))
+                                .foregroundStyle(MagpieTheme.textMuted)
+                                .padding(.top, 8)
+                                .padding(.leading, 5)
+                                .allowsHitTesting(false)
+                        }
+                    }
                 }
 
                 Section(String(localized: "生效 Agent")) {
@@ -990,9 +1000,19 @@ struct LibrarySubagentEditorSheet: View {
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
                     TextField(String(localized: "职责描述（供主 Agent 判断何时调用）"), text: $desc)
-                    TextEditor(text: $prompt)
-                        .font(.system(size: 12.5, design: .monospaced))
-                        .frame(minHeight: 150)
+                    ZStack(alignment: .topLeading) {
+                        TextEditor(text: $prompt)
+                            .font(.system(size: 12.5, design: .monospaced))
+                            .frame(minHeight: 150)
+                        if prompt.isEmpty {
+                            Text(String(localized: "输入子代理系统提示词（System Prompt）…"))
+                                .font(.system(size: 12.5))
+                                .foregroundStyle(MagpieTheme.textMuted)
+                                .padding(.top, 8)
+                                .padding(.leading, 5)
+                                .allowsHitTesting(false)
+                        }
+                    }
                 }
 
                 Section(String(localized: "模型与推理")) {

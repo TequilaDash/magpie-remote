@@ -82,8 +82,9 @@ final class ArtifactsViewModel {
     }
 }
 
-/// Library › 作品（Magpie Artifacts）：浏览、分享或删除 Agent 发布的可视化网页作品。
+/// Library › 产物（Magpie Artifacts）：浏览、分享或删除 Agent 发布的可视化网页产物。
 struct ArtifactsSection: View {
+    var searchText: String = ""
     @Environment(AppModel.self) private var app
     @Environment(\.openURL) private var openURL
     @State private var viewModel = ArtifactsViewModel()
@@ -91,12 +92,21 @@ struct ArtifactsSection: View {
     @State private var pendingDelete: ArtifactDTO?
     @State private var copiedLinkNotice: String?
 
+    private var filteredArtifacts: [ArtifactDTO] {
+        let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return viewModel.artifacts }
+        return viewModel.artifacts.filter {
+            $0.title.localizedCaseInsensitiveContains(q)
+                || $0.id.localizedCaseInsensitiveContains(q)
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 MagpieSectionLabel(
-                    title: String(localized: "Artifacts 作品"),
-                    detail: "\(viewModel.artifacts.count)"
+                    title: String(localized: "产物"),
+                    detail: "\(filteredArtifacts.count)"
                 )
                 Spacer()
                 if viewModel.isLoading || viewModel.isWorking {
@@ -137,14 +147,14 @@ struct ArtifactsSection: View {
             }
 
             if viewModel.isLoading && viewModel.artifacts.isEmpty {
-                ProgressView(String(localized: "加载作品列表…"))
+                ProgressView(String(localized: "加载产物列表…"))
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 32)
-            } else if viewModel.artifacts.isEmpty {
+            } else if filteredArtifacts.isEmpty {
                 emptyState
             } else {
                 LazyVStack(spacing: 10) {
-                    ForEach(viewModel.artifacts) { item in
+                    ForEach(filteredArtifacts) { item in
                         Button {
                             selectedArtifact = item
                         } label: {
@@ -285,11 +295,11 @@ struct ArtifactsSection: View {
             Image(systemName: "doc.richtext")
                 .font(.system(size: 32))
                 .foregroundStyle(MagpieTheme.textMuted.opacity(0.65))
-            Text(String(localized: "还没有 Artifacts 作品"))
+            Text(String(localized: "暂无产物"))
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(MagpieTheme.textPrimary)
             if !viewModel.agents.isEmpty {
-                Text(String(localized: "支持发布作品的 Agent：\(viewModel.agents.joined(separator: "、"))"))
+                Text(String(localized: "支持发布产物的 Agent：\(viewModel.agents.joined(separator: "、"))"))
                     .font(.caption)
                     .foregroundStyle(MagpieTheme.textSecondary)
                     .multilineTextAlignment(.center)

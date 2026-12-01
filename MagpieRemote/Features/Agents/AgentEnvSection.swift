@@ -425,15 +425,19 @@ struct AgentPluginSettingRow: View {
     let onMessage: (String) -> Void
 
     var body: some View {
+        let displayTitle = MagpieFieldFormat.displayTitle(for: field)
+        let showSubtitle = MagpieFieldFormat.shouldShowKeySubtitle(title: displayTitle, key: field.key)
         if let setting = field.setting, setting.isToggle {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(setting.displayLabel ?? field.label)
+                    Text(displayTitle)
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(MagpieTheme.textPrimary)
-                    Text(field.key)
-                        .font(.caption2)
-                        .foregroundStyle(MagpieTheme.textMuted)
+                    if showSubtitle {
+                        Text(field.key)
+                            .font(.system(size: 10.5, design: .monospaced))
+                            .foregroundStyle(MagpieTheme.textMuted)
+                    }
                 }
                 Spacer()
                 Toggle("", isOn: Binding(
@@ -460,12 +464,14 @@ struct AgentPluginSettingRow: View {
         } else if let setting = field.setting, setting.isChoice, let opts = setting.options, !opts.isEmpty {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(setting.displayLabel ?? field.label)
+                    Text(displayTitle)
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(MagpieTheme.textPrimary)
-                    Text(field.key)
-                        .font(.caption2)
-                        .foregroundStyle(MagpieTheme.textMuted)
+                    if showSubtitle {
+                        Text(field.key)
+                            .font(.system(size: 10.5, design: .monospaced))
+                            .foregroundStyle(MagpieTheme.textMuted)
+                    }
                 }
                 Spacer()
                 Picker("", selection: Binding(
@@ -496,12 +502,14 @@ struct AgentPluginSettingRow: View {
             NavigationLink(value: PickerRoute(agentID: agentID, fieldKey: field.key)) {
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(field.label)
+                        Text(displayTitle)
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(MagpieTheme.textPrimary)
-                        Text(field.key)
-                            .font(.caption2)
-                            .foregroundStyle(MagpieTheme.textMuted)
+                        if showSubtitle {
+                            Text(field.key)
+                                .font(.system(size: 10.5, design: .monospaced))
+                                .foregroundStyle(MagpieTheme.textMuted)
+                        }
                     }
                     Spacer()
                     Text(field.value.isEmpty ? String(localized: "默认") : field.value)
@@ -513,7 +521,7 @@ struct AgentPluginSettingRow: View {
                         .foregroundStyle(MagpieTheme.textMuted)
                 }
                 .padding(.horizontal, 16)
-                .padding(.vertical, 14)
+                .padding(.vertical, 13)
             }
             .buttonStyle(.plain)
         }

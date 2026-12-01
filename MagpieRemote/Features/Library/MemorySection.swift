@@ -2,23 +2,27 @@ import SwiftUI
 
 /// Library › Memory：记忆列表、建议确认、蒸馏与语义检索设置。
 struct MemorySection: View {
+    var externalSearchText: String = ""
     @Environment(AppModel.self) private var app
     @State private var viewModel = MemoryViewModel()
 
-    @State private var query = ""
     @State private var status = "active"
     @State private var scope = ""
     @State private var editing: MemoryDTO?
     @State private var creating = false
     @State private var primed = false
 
+    private var activeQuery: String {
+        externalSearchText.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     private var visibleMemories: [MemoryDTO] {
         var list = viewModel.memories.filter { ($0.status ?? "active") == status }
         if !scope.isEmpty {
             list = list.filter { ($0.scope ?? "global") == scope }
         }
-        if !query.isEmpty {
-            let q = query.lowercased()
+        if !activeQuery.isEmpty {
+            let q = activeQuery.lowercased()
             list = list.filter {
                 ($0.text ?? "").lowercased().contains(q)
                     || ($0.why ?? "").lowercased().contains(q)
@@ -62,6 +66,16 @@ struct MemorySection: View {
             guard !primed else { return }
             primed = true
             await reload()
+        }
+        .task(id: "\(activeQuery)|\(status)") {
+            guard primed else { return }
+            if activeQuery.isEmpty {
+                viewModel.rankedIDs = []
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(320))
+            if Task.isCancelled { return }
+            rankNow()
         }
         .sheet(item: $editing) { memory in
             MemoryEditSheet(memory: memory) { text, why, tags, kind, scope in
@@ -123,7 +137,7 @@ struct MemorySection: View {
                     }
                 ))
                 .labelsHidden()
-                .tint(MagpieTheme.purple)
+                .tint(MagpieTheme.green)
             }
 
             if viewModel.digestOn {
@@ -146,7 +160,7 @@ struct MemorySection: View {
                         }
                     ))
                     .labelsHidden()
-                    .tint(MagpieTheme.purple)
+                    .tint(MagpieTheme.green)
                 }
             }
         }
@@ -539,29 +553,6 @@ struct MemorySection: View {
             .pickerStyle(.segmented)
             .labelsHidden()
 
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(MagpieTheme.textMuted)
-                TextField(String(localized: "搜索记忆…"), text: $query)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .onSubmit { rankNow() }
-                if !query.isEmpty {
-                    Button {
-                        query = ""
-                        viewModel.rankedIDs = []
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .foregroundStyle(MagpieTheme.textMuted)
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(.horizontal, 11)
-            .padding(.vertical, 9)
-            .magpieLiquidSurface(cornerRadius: 11)
-
             if scopes.count > 2 {
                 Menu {
                     ForEach(Array(scopes.enumerated()), id: \.offset) { _, item in
@@ -707,7 +698,7 @@ struct MemorySection: View {
 
     private func rankNow() {
         guard let client = app.client else { return }
-        Task { await viewModel.rank(client: client, query: query, status: status) }
+        Task { await viewModel.rank(client: client, query: activeQuery, status: status) }
     }
 
     private func reload() async {

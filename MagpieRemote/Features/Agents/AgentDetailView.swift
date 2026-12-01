@@ -157,74 +157,83 @@ struct AgentDetailView: View {
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
+            .padding(.bottom, 28)
+            .magpieReadableContent()
         }
         .magpiePageBackground()
         .navigationTitle(agent?.name ?? String(localized: "Agent"))
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    Task { await app.refresh() }
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                }
+                .accessibilityLabel(String(localized: "刷新状态"))
+            }
+        }
     }
 
     // MARK: - 行操作
     private func actionGrid(_ agent: AgentDTO) -> some View {
         let canOpen = (agent.command?.isEmpty == false) || (agent.launch?.isEmpty == false)
-        return LazyVGrid(
-            columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)],
-            spacing: 8
-        ) {
-            actionButton(
-                String(localized: "打开终端"),
-                icon: "terminal.fill",
-                tint: MagpieTheme.accent,
-                enabled: canOpen
+        let canCopy = canOpen || (agent.typed?.isEmpty == false) || !agent.id.isEmpty
+        return VStack(spacing: 8) {
+            LazyVGrid(
+                columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)],
+                spacing: 8
             ) {
-                openAgent(agent)
-            }
-            actionButton(
-                String(localized: "复制命令"),
-                icon: "doc.on.doc.fill",
-                tint: MagpieTheme.cyan,
-                enabled: canOpen
-            ) {
-                copyCommand(agent)
-            }
-            actionButton(
-                String(localized: "重启"),
-                icon: "arrow.clockwise",
-                tint: MagpieTheme.amber
-            ) {
-                restartAgent(agent)
-            }
-            if agent.wired == true {
                 actionButton(
-                    String(localized: "断开离线副本"),
-                    icon: "wifi.slash",
-                    tint: MagpieTheme.red
+                    String(localized: "打开终端"),
+                    icon: "terminal.fill",
+                    tint: canOpen ? MagpieTheme.accent : MagpieTheme.textMuted,
+                    enabled: canOpen
                 ) {
-                    disconnectOffline(agent)
+                    openAgent(agent)
                 }
-            } else {
                 actionButton(
-                    String(localized: "接入 magpie"),
-                    icon: "bolt.fill",
-                    tint: MagpieTheme.green
+                    String(localized: "复制命令"),
+                    icon: "doc.on.doc.fill",
+                    tint: Color(hex: "0284c7"),
+                    enabled: canCopy
                 ) {
-                    agentAction(agent.id, action: "connect")
+                    copyCommand(agent)
+                }
+                actionButton(
+                    String(localized: "重启"),
+                    icon: "arrow.clockwise",
+                    tint: MagpieTheme.amber
+                ) {
+                    restartAgent(agent)
+                }
+                if agent.wired == true {
+                    actionButton(
+                        String(localized: "断开离线副本"),
+                        icon: "wifi.slash",
+                        tint: MagpieTheme.red
+                    ) {
+                        disconnectOffline(agent)
+                    }
+                } else {
+                    actionButton(
+                        String(localized: "接入 magpie"),
+                        icon: "bolt.fill",
+                        tint: MagpieTheme.green
+                    ) {
+                        agentAction(agent.id, action: "connect")
+                    }
                 }
             }
+
             if agent.drift?.field != nil {
                 actionButton(
-                    String(localized: "重新应用"),
+                    String(localized: "重新应用配置"),
                     icon: "arrow.counterclockwise",
                     tint: MagpieTheme.drift
                 ) {
                     agentAction(agent.id, action: "reapply")
                 }
-            }
-            actionButton(
-                String(localized: "刷新状态"),
-                icon: "arrow.triangle.2.circlepath",
-                tint: MagpieTheme.textSecondary
-            ) {
-                Task { await app.refresh() }
             }
         }
     }
@@ -256,7 +265,7 @@ struct AgentDetailView: View {
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
-        .opacity(enabled ? 1 : 0.42)
+        .opacity(enabled ? 1 : 0.72)
     }
 
     private func openAgent(_ agent: AgentDTO) {
@@ -271,13 +280,13 @@ struct AgentDetailView: View {
     }
 
     private func copyCommand(_ agent: AgentDTO) {
-        let command = agent.command ?? agent.launch ?? agent.typed
-        guard let command, !command.isEmpty else {
+        let command = agent.command ?? agent.launch ?? agent.typed ?? agent.id
+        guard !command.isEmpty else {
             actionMessage = String(localized: "没有可复制的启动命令。")
             return
         }
         UIPasteboard.general.string = command
-        actionMessage = String(localized: "启动命令已复制。")
+        actionMessage = String(localized: "启动命令已复制：\(command)")
         MagpieHaptics.success()
     }
 

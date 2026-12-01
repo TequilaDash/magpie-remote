@@ -439,20 +439,20 @@ struct GroupRoutingOption: Identifiable, Hashable, Sendable {
 /// 官方策略名与说明（对齐 upstream internal/provider/routing.go 与 routing/client.js）。
 enum GroupRouting {
     static let editable: [GroupRoutingOption] = [
-        GroupRoutingOption(id: "smart", label: String(localized: "额度优先 (Quota first)")),
-        GroupRoutingOption(id: "order", label: String(localized: "顺序故障转移 (Order)")),
-        GroupRoutingOption(id: "drain", label: String(localized: "逐个用完 (Drain)")),
-        GroupRoutingOption(id: "rotate", label: String(localized: "轮询 (Rotate)")),
-        GroupRoutingOption(id: "usage", label: String(localized: "用量最少 (Usage)")),
-        GroupRoutingOption(id: "pace", label: String(localized: "到期前用完 (Use before expiry)")),
-        GroupRoutingOption(id: "weight", label: String(localized: "按权重 (Weight)")),
-        GroupRoutingOption(id: "free", label: String(localized: "免费优先 (Free first)")),
-        GroupRoutingOption(id: "fast", label: String(localized: "速度优先 (Speed first)")),
-        GroupRoutingOption(id: "cheap", label: String(localized: "最低价优先 (Cheapest first)")),
-        GroupRoutingOption(id: "expiring", label: String(localized: "免费额度先到期 (Free expiring)")),
-        GroupRoutingOption(id: "free-cheap", label: String(localized: "先免费，再最便宜 (Free, then cheapest)")),
-        GroupRoutingOption(id: "fit", label: String(localized: "小上下文优先 (Small context first)")),
-        GroupRoutingOption(id: "manual", label: String(localized: "手动指定 (Manual)"))
+        GroupRoutingOption(id: "smart", label: String(localized: "额度优先")),
+        GroupRoutingOption(id: "order", label: String(localized: "顺序故障转移")),
+        GroupRoutingOption(id: "drain", label: String(localized: "逐个用完")),
+        GroupRoutingOption(id: "rotate", label: String(localized: "轮询")),
+        GroupRoutingOption(id: "usage", label: String(localized: "用量最少")),
+        GroupRoutingOption(id: "pace", label: String(localized: "到期前用完")),
+        GroupRoutingOption(id: "weight", label: String(localized: "按权重")),
+        GroupRoutingOption(id: "free", label: String(localized: "免费优先")),
+        GroupRoutingOption(id: "fast", label: String(localized: "速度优先")),
+        GroupRoutingOption(id: "cheap", label: String(localized: "最低价优先")),
+        GroupRoutingOption(id: "expiring", label: String(localized: "免费额度先到期")),
+        GroupRoutingOption(id: "free-cheap", label: String(localized: "先免费，再最便宜")),
+        GroupRoutingOption(id: "fit", label: String(localized: "小上下文优先")),
+        GroupRoutingOption(id: "manual", label: String(localized: "手动指定"))
     ]
 
     /// 供 Gateway Key 覆盖组路由时选择的策略（不含 manual）。
@@ -462,20 +462,20 @@ enum GroupRouting {
 
     static func displayName(_ value: String?) -> String {
         switch value {
-        case "", nil, "smart": return String(localized: "额度优先 (Quota first)")
-        case "order": return String(localized: "顺序故障转移 (Order)")
-        case "drain": return String(localized: "逐个用完 (Drain)")
-        case "rotate": return String(localized: "轮询 (Rotate)")
-        case "usage": return String(localized: "用量最少 (Usage)")
-        case "pace": return String(localized: "到期前用完 (Pace)")
-        case "weight": return String(localized: "按权重 (Weight)")
-        case "free": return String(localized: "免费优先 (Free)")
-        case "fast": return String(localized: "速度优先 (Fast)")
-        case "cheap": return String(localized: "最低价优先 (Cheap)")
-        case "expiring": return String(localized: "免费额度先到期 (Expiring)")
-        case "free-cheap": return String(localized: "先免费，再最便宜 (Free, then cheapest)")
-        case "fit": return String(localized: "小上下文优先 (Small context)")
-        case "manual": return String(localized: "手动指定 (Manual)")
+        case "", nil, "smart": return String(localized: "额度优先")
+        case "order": return String(localized: "顺序故障转移")
+        case "drain": return String(localized: "逐个用完")
+        case "rotate": return String(localized: "轮询")
+        case "usage": return String(localized: "用量最少")
+        case "pace": return String(localized: "到期前用完")
+        case "weight": return String(localized: "按权重")
+        case "free": return String(localized: "免费优先")
+        case "fast": return String(localized: "速度优先")
+        case "cheap": return String(localized: "最低价优先")
+        case "expiring": return String(localized: "免费额度先到期")
+        case "free-cheap": return String(localized: "先免费，再最便宜")
+        case "fit": return String(localized: "小上下文优先")
+        case "manual": return String(localized: "手动指定")
         default: return value ?? String(localized: "额度优先")
         }
     }

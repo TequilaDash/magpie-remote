@@ -63,7 +63,8 @@ struct UsageView: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 10)
-                .padding(.bottom, 24)
+                .padding(.bottom, 28)
+                .magpieReadableContent()
             }
             .magpiePageBackground()
             .navigationTitle(String(localized: "用量"))
@@ -80,19 +81,9 @@ struct UsageView: View {
                             Image(systemName: maskAccounts ? "eye.slash.fill" : "eye")
                                 .font(.system(size: 12, weight: .semibold))
                             Text(maskAccounts ? String(localized: "已打码") : String(localized: "隐藏账号"))
-                                .font(.system(size: 11.5, weight: .medium))
+                                .font(.system(size: 12, weight: .semibold))
                         }
-                        .foregroundStyle(maskAccounts ? MagpieTheme.accent : MagpieTheme.textSecondary)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(
-                            Capsule()
-                                .fill(maskAccounts ? MagpieTheme.accent.opacity(0.14) : MagpieTheme.card)
-                        )
-                        .overlay(
-                            Capsule()
-                                .stroke(maskAccounts ? MagpieTheme.accent.opacity(0.3) : MagpieTheme.borderSubtle, lineWidth: 0.8)
-                        )
+                        .foregroundStyle(maskAccounts ? MagpieTheme.accent : MagpieTheme.textPrimary)
                     }
                     .accessibilityLabel(String(localized: "截图脱敏模式"))
                 }
@@ -305,59 +296,60 @@ struct UsageView: View {
                     .fill(MagpieTheme.pill)
             )
 
-            // 行 2: 时间周期选择胶囊 + 预估费用微徽标与单点刷新
-            HStack(spacing: 8) {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        ForEach(periods, id: \.0) { item in
-                            Button {
-                                viewModel.period = item.0
-                                MagpieHaptics.light()
-                            } label: {
-                                Text(item.1)
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 4.5)
-                                    .background(viewModel.period == item.0 ? MagpieTheme.accent : MagpieTheme.pill, in: Capsule())
-                                    .foregroundStyle(viewModel.period == item.0 ? .white : MagpieTheme.textSecondary)
+            // 行 2: 时间周期选择胶囊（仅总览与请求按时间窗联动，会话与上下文显示各自统计范围与刷新）
+            if viewModel.tab == .overview || viewModel.tab == .requests {
+                HStack(spacing: 8) {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(periods, id: \.0) { item in
+                                Button {
+                                    viewModel.period = item.0
+                                    MagpieHaptics.light()
+                                } label: {
+                                    Text(item.1)
+                                        .font(.system(size: 11, weight: .semibold))
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 4.5)
+                                        .background(viewModel.period == item.0 ? MagpieTheme.accent : MagpieTheme.pill, in: Capsule())
+                                        .foregroundStyle(viewModel.period == item.0 ? .white : MagpieTheme.textSecondary)
+                                }
+                                .buttonStyle(.plain)
                             }
-                            .buttonStyle(.plain)
                         }
                     }
-                }
-                .scrollClipDisabled()
+                    .scrollClipDisabled()
 
-                Spacer(minLength: 4)
+                    Spacer(minLength: 4)
 
-                // 预估费用微徽标与刷新按钮
-                HStack(spacing: 4) {
-                    if let usage = viewModel.usage {
-                        HStack(spacing: 2) {
-                            Text("≈")
-                                .font(.system(size: 10, weight: .bold))
-                                .foregroundStyle(MagpieTheme.green)
-                            Text(usage.formattedCost(in: app.currency))
-                                .font(.system(size: 12, weight: .bold, design: .rounded))
-                                .foregroundStyle(MagpieTheme.green)
+                    HStack(spacing: 4) {
+                        if viewModel.tab == .overview, let usage = viewModel.usage {
+                            HStack(spacing: 2) {
+                                Text("≈")
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundStyle(MagpieTheme.green)
+                                Text(usage.formattedCost(in: app.currency))
+                                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                                    .foregroundStyle(MagpieTheme.green)
+                            }
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 3.5)
+                            .background(MagpieTheme.greenSoft, in: Capsule())
                         }
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 3.5)
-                        .background(MagpieTheme.greenSoft, in: Capsule())
-                    }
 
-                    Button {
-                        if let client = app.client {
-                            Task { await viewModel.reloadForTab(client: client) }
+                        Button {
+                            if let client = app.client {
+                                Task { await viewModel.reloadForTab(client: client) }
+                            }
+                        } label: {
+                            Image(systemName: "arrow.clockwise")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(MagpieTheme.textMuted)
+                                .padding(5)
+                                .background(MagpieTheme.pill, in: Circle())
                         }
-                    } label: {
-                        Image(systemName: "arrow.clockwise")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(MagpieTheme.textMuted)
-                            .padding(5)
-                            .background(MagpieTheme.pill, in: Circle())
+                        .buttonStyle(.plain)
+                        .disabled(viewModel.isLoading || viewModel.isLedgerLoading)
                     }
-                    .buttonStyle(.plain)
-                    .disabled(viewModel.isLoading)
                 }
             }
         }
@@ -385,6 +377,7 @@ struct UsageView: View {
                     icon: "terminal.fill",
                     tint: MagpieTheme.accent,
                     groups: groups,
+                    masksPrimaryName: false,
                     isExpanded: $isAgentsExpanded
                 )
             }
@@ -394,6 +387,7 @@ struct UsageView: View {
                     icon: "cpu.fill",
                     tint: MagpieTheme.purple,
                     groups: groups,
+                    masksPrimaryName: false,
                     isExpanded: $isModelsExpanded
                 )
             }
@@ -403,6 +397,7 @@ struct UsageView: View {
                     icon: "person.crop.circle.fill",
                     tint: MagpieTheme.cyan,
                     groups: groups,
+                    masksPrimaryName: true,
                     isExpanded: $isAccountsExpanded
                 )
             }
@@ -412,6 +407,7 @@ struct UsageView: View {
                     icon: "key.fill",
                     tint: MagpieTheme.amber,
                     groups: groups,
+                    masksPrimaryName: true,
                     isExpanded: $isKeysExpanded
                 )
             }
@@ -502,7 +498,7 @@ struct UsageView: View {
 
     private func quotaSubtitle(_ quota: QuotaItemDTO) -> String {
         guard let user = quota.user, !user.isEmpty else { return quota.provider }
-        return "\(quota.provider) · \(RoutingFormat.maskString(user, isMasked: maskAccounts))"
+        return "\(quota.provider) · \(MagpiePrivacyMask.maskAccount(user, isMasked: maskAccounts))"
     }
 
     private func triggerCardAction(quota: QuotaItemDTO, action: QuotaItemDTO.QuotaActionDTO) {
@@ -532,7 +528,7 @@ struct UsageView: View {
                 MagpieIconView(icon: quota.icon ?? quota.provider, name: quota.name, size: 24, cornerRadius: 6)
 
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(RoutingFormat.maskString(quota.name, isMasked: maskAccounts))
+                    Text(MagpiePrivacyMask.maskCompositeSubline(quota.name, isMasked: maskAccounts))
                         .font(.system(size: 12.5, weight: .bold))
                         .foregroundStyle(MagpieTheme.textPrimary)
                         .lineLimit(1)
@@ -580,25 +576,26 @@ struct UsageView: View {
             }
 
             if let windows = quota.windows, !windows.isEmpty {
-                VStack(spacing: 5) {
+                VStack(spacing: 6) {
                     ForEach(Array(windows.enumerated()), id: \.offset) { _, win in
+                        let formattedWin = MagpieQuotaFormat.localizedWindow(name: win.name, periodLabel: win.periodLabel)
                         VStack(alignment: .leading, spacing: 3) {
-                            HStack(spacing: 4) {
-                                Text(win.name)
-                                    .font(.system(size: 9))
+                            HStack(spacing: 5) {
+                                Text(formattedWin.title)
+                                    .font(.system(size: 10, weight: .medium))
                                     .foregroundStyle(MagpieTheme.textSecondary)
                                     .lineLimit(1)
-                                if let periodLabel = win.periodLabel {
-                                    Text(periodLabel)
-                                        .font(.system(size: 8, weight: .semibold, design: .monospaced))
+                                if let badge = formattedWin.badge {
+                                    Text(badge)
+                                        .font(.system(size: 8.5, weight: .semibold, design: .monospaced))
                                         .foregroundStyle(MagpieTheme.textMuted)
-                                        .padding(.horizontal, 4)
+                                        .padding(.horizontal, 4.5)
                                         .padding(.vertical, 1)
                                         .background(MagpieTheme.pill, in: Capsule())
                                 }
                                 Spacer()
                                 Text(String(format: "%.0f%%", win.percentUsed))
-                                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                    .font(.system(size: 9.5, weight: .bold, design: .monospaced))
                                     .foregroundStyle(win.percentUsed > 80 ? MagpieTheme.amber : MagpieTheme.accent)
                             }
 
@@ -617,8 +614,8 @@ struct UsageView: View {
                             .frame(height: 3.5)
 
                             if let reset = win.resetsAt, !reset.isEmpty {
-                                Text("重置: \(reset)")
-                                    .font(.system(size: 8))
+                                Text(MagpieDateFormat.quotaResetDescription(reset))
+                                    .font(.system(size: 9))
                                     .foregroundStyle(MagpieTheme.textMuted)
                                     .lineLimit(1)
                             }
@@ -635,6 +632,15 @@ struct UsageView: View {
                             }
                         }
                     }
+                }
+            } else if (quota.balance ?? "").isEmpty && (quota.readError ?? "").isEmpty {
+                HStack(spacing: 4) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(MagpieTheme.green)
+                    Text(String(localized: "账号已登录就绪"))
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(MagpieTheme.textSecondary)
                 }
             }
 
@@ -717,6 +723,7 @@ struct UsageView: View {
         icon: String,
         tint: Color,
         groups: [UsageGroupDTO],
+        masksPrimaryName: Bool = false,
         isExpanded: Binding<Bool>
     ) -> some View {
         let sorted = sortedGroups(groups)
@@ -786,12 +793,16 @@ struct UsageView: View {
                                 MagpieIconView(icon: group.icon ?? group.provider, name: group.displayName, size: 28, cornerRadius: 7)
 
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(RoutingFormat.maskString(group.displayName, isMasked: maskAccounts))
+                                    Text(
+                                        masksPrimaryName
+                                            ? MagpiePrivacyMask.maskAccount(group.displayName, isMasked: maskAccounts)
+                                            : MagpiePrivacyMask.maskCompositeSubline(group.displayName, isMasked: maskAccounts)
+                                    )
                                         .font(.system(size: 13, weight: .medium, design: .monospaced))
                                         .foregroundStyle(MagpieTheme.textPrimary)
                                         .lineLimit(1)
                                     if let sub = group.sub, !sub.isEmpty {
-                                        Text(RoutingFormat.maskString(sub, isMasked: maskAccounts))
+                                        Text(MagpiePrivacyMask.maskCompositeSubline(sub, isMasked: maskAccounts))
                                             .font(.caption2)
                                             .foregroundStyle(MagpieTheme.textMuted)
                                             .lineLimit(1)
@@ -1026,7 +1037,7 @@ struct UsageView: View {
                                 .foregroundStyle(MagpieTheme.textPrimary)
                                 .lineLimit(1)
                             HStack(spacing: 5) {
-                                Text(RoutingFormat.maskString(item.displayProvider, isMasked: maskAccounts))
+                                Text(MagpiePrivacyMask.maskCompositeSubline(item.displayProvider, isMasked: maskAccounts))
                                 if let tries = item.tries, tries > 0 {
                                     Text("· \(tries) 次")
                                 }
@@ -1051,7 +1062,7 @@ struct UsageView: View {
                                     .foregroundStyle(MagpieTheme.cyan)
                             }
                             if let ttft = item.ttftMs, ttft > 0 {
-                                Text("TTFT \(ttft)ms")
+                                Text("TTFT \(RoutingFormat.latency(Int64(ttft)))")
                                     .font(.system(size: 9.5, design: .monospaced))
                                     .foregroundStyle(MagpieTheme.textMuted)
                             }
@@ -1280,7 +1291,7 @@ struct UsageView: View {
                     Menu {
                         Button(String(localized: "全部提供方")) { viewModel.ledgerProvider = ""; applyFilters() }
                         ForEach(viewModel.ledgerProviders) { provider in
-                            Button(RoutingFormat.maskString(provider.displayName, isMasked: maskAccounts)) {
+                            Button(MagpiePrivacyMask.maskCompositeSubline(provider.displayName, isMasked: maskAccounts)) {
                                 viewModel.ledgerProvider = provider.id
                                 applyFilters()
                             }
@@ -1368,7 +1379,7 @@ struct UsageView: View {
 
     private func filterMenuLabel(_ title: String, active: Bool) -> some View {
         HStack(spacing: 3) {
-            Text(RoutingFormat.maskString(title, isMasked: maskAccounts))
+            Text(MagpiePrivacyMask.maskCompositeSubline(title, isMasked: maskAccounts))
                 .lineLimit(1)
             Image(systemName: "chevron.down")
                 .font(.system(size: 8, weight: .bold))
@@ -1639,7 +1650,12 @@ struct UsageView: View {
                     Spacer()
 
                     if let status = row.status {
-                        Text(row.isError ? "HTTP \(status)" : "200 OK")
+                        let badgeText: String = {
+                            if row.canceled == true { return String(localized: "已取消") }
+                            if status > 0 { return row.isError ? "HTTP \(status)" : "\(status) OK" }
+                            return row.isError ? String(localized: "连接中断") : String(localized: "已完成")
+                        }()
+                        Text(badgeText)
                             .font(.system(size: 9.5, weight: .bold, design: .monospaced))
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1.5)
@@ -1656,12 +1672,12 @@ struct UsageView: View {
                     Text("·")
                         .font(.caption2)
                         .foregroundStyle(MagpieTheme.textMuted)
-                    Text(RoutingFormat.maskString(row.displayProvider, isMasked: maskAccounts))
+                    Text(MagpiePrivacyMask.maskCompositeSubline(row.displayProvider, isMasked: maskAccounts))
                         .font(.caption2)
                         .foregroundStyle(MagpieTheme.textMuted)
 
                     if let key = row.callerKeyLabel ?? row.callerKeyId, !key.isEmpty {
-                        Text("[\(RoutingFormat.maskString(key, isMasked: maskAccounts))]")
+                        Text("[\(MagpiePrivacyMask.maskAccount(key, isMasked: maskAccounts))]")
                             .font(.system(size: 9, design: .monospaced))
                             .foregroundStyle(MagpieTheme.amber)
                     }
@@ -1669,7 +1685,7 @@ struct UsageView: View {
                     Spacer()
 
                     if let t = row.time {
-                        Text(formatTimeOnly(t))
+                        Text(MagpieDateFormat.ledgerTimestamp(t))
                             .font(.system(size: 10, design: .monospaced))
                             .foregroundStyle(MagpieTheme.textMuted)
                     }
@@ -1691,7 +1707,7 @@ struct UsageView: View {
                         HStack(spacing: 2) {
                             Image(systemName: "bolt.fill")
                                 .font(.system(size: 8.5))
-                            Text("\(ttft)ms")
+                            Text(RoutingFormat.latency(ttft))
                                 .font(.system(size: 10, design: .monospaced))
                         }
                         .foregroundStyle(MagpieTheme.cyan)
@@ -1884,14 +1900,17 @@ struct UsageView: View {
     private func tuneAdviceRow(agent: String, item: TuneAdviceDTO) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 6) {
-                        Text(item.knob)
-                            .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                        Image(systemName: item.icon)
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(MagpieTheme.accent)
+                        Text(item.title)
+                            .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(MagpieTheme.textPrimary)
-                        if let model = item.model, !model.isEmpty {
+                        if let model = item.effectiveModel, !model.isEmpty {
                             Text(model)
-                                .font(.caption2)
+                                .font(.system(size: 10, weight: .medium, design: .monospaced))
                                 .padding(.horizontal, 5)
                                 .padding(.vertical, 1.5)
                                 .background(MagpieTheme.pill, in: Capsule())
@@ -1899,9 +1918,15 @@ struct UsageView: View {
                         }
                     }
 
-                    if let why = item.why, !why.isEmpty {
-                        Text(why)
-                            .font(.caption)
+                    if let transition = item.valueTransitionText {
+                        Text(transition)
+                            .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(MagpieTheme.accent)
+                    }
+
+                    if let note = (item.why?.isEmpty == false ? item.why : item.subtitle) {
+                        Text(note)
+                            .font(.caption2)
                             .foregroundStyle(MagpieTheme.textMuted)
                     }
                 }
@@ -1959,12 +1984,13 @@ struct UsageView: View {
     }
 
     private func contextCard(_ agent: UsageContextAgentDTO) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let agentName = MagpieQuotaFormat.displayAgentName(agent.agent)
+        return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                MagpieIconView(icon: agent.agent, name: agent.agent, size: 28, cornerRadius: 7)
+                MagpieIconView(icon: agent.agent, name: agentName, size: 28, cornerRadius: 7)
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(agent.agent)
+                    Text(agentName)
                         .font(.system(size: 13.5, weight: .semibold))
                         .foregroundStyle(MagpieTheme.textPrimary)
                     Text(String(localized: "\(agent.requests ?? 0) 个请求 · \(agent.calls ?? 0) 次记录"))
@@ -2002,8 +2028,8 @@ struct UsageView: View {
             }
 
             if let tags = agent.tags, !tags.isEmpty {
-                Text(tags.map(\.key).joined(separator: " · "))
-                    .font(.system(size: 9.5))
+                Text(tags.map { MagpieQuotaFormat.localizedContextTag($0.key) }.joined(separator: " · "))
+                    .font(.system(size: 10))
                     .foregroundStyle(MagpieTheme.textMuted)
                     .lineLimit(1)
             }
@@ -2161,7 +2187,12 @@ private struct UsageRequestDetailSheet: View {
                                 .lineLimit(1)
                             Spacer()
                             if let status = row.status {
-                                Text("HTTP \(status)")
+                                let detailStatus: String = {
+                                    if row.canceled == true { return String(localized: "已取消") }
+                                    if status > 0 { return "HTTP \(status)" }
+                                    return row.isError ? String(localized: "连接中断") : String(localized: "已完成")
+                                }()
+                                Text(detailStatus)
                                     .font(.system(size: 10, weight: .semibold, design: .monospaced))
                                     .foregroundStyle(row.isError ? MagpieTheme.red : MagpieTheme.green)
                             }
@@ -2190,16 +2221,16 @@ private struct UsageRequestDetailSheet: View {
                     VStack(alignment: .leading, spacing: 9) {
                         MagpieSectionLabel(title: String(localized: "请求明细"))
                         info(String(localized: "Agent"), row.displayAgent)
-                        info(String(localized: "提供方"), RoutingFormat.maskString(row.displayProvider, isMasked: isMasked))
+                        info(String(localized: "提供方"), MagpiePrivacyMask.maskCompositeSubline(row.displayProvider, isMasked: isMasked))
                         info(String(localized: "模型"), row.model)
                         if let requested = row.requested, !requested.isEmpty, requested != row.model {
                             info(String(localized: "请求的模型"), requested)
                         }
                         info(String(localized: "会话 ID"), row.session)
-                        info(String(localized: "调用 Key"), RoutingFormat.maskString(row.callerKeyLabel ?? row.callerKeyId ?? "", isMasked: isMasked))
-                        info(String(localized: "耗时"), row.millis.map { "\($0)ms" })
-                        info(String(localized: "时间"), row.time)
-                        info(String(localized: "来源"), row.source)
+                        info(String(localized: "调用 Key"), MagpiePrivacyMask.maskAccount(row.callerKeyLabel ?? row.callerKeyId ?? "", isMasked: isMasked))
+                        info(String(localized: "耗时"), row.millis.map { RoutingFormat.latency($0) })
+                        info(String(localized: "时间"), MagpieDateFormat.fullLocalTimestamp(row.time))
+                        info(String(localized: "来源"), MagpieQuotaFormat.localizedLedgerSource(row.source))
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .magpieCard()

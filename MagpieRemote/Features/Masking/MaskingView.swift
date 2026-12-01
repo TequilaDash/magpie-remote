@@ -32,6 +32,8 @@ struct MaskingView: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 14)
+                .padding(.bottom, 28)
+                .magpieReadableContent()
             }
             .magpiePageBackground()
             .searchable(text: $viewModel.query, prompt: String(localized: "搜索脱敏过的词或占位符…"))
@@ -216,7 +218,9 @@ struct MaskingView: View {
         VStack(spacing: 14) {
             MagpiePageHeader(
                 title: String(localized: "脱敏与隐私"),
-                subtitle: String(localized: "请求离开设备前，凭证与个人信息已被替换"),
+                subtitle: isOn
+                    ? String(localized: "请求离开设备前自动替换凭证与个人信息")
+                    : String(localized: "开启下方规则后自动在请求发出前替换敏感信息"),
                 icon: isOn ? "shield.lefthalf.filled" : "shield.slash",
                 tint: isOn ? MagpieTheme.green : MagpieTheme.amber
             )
@@ -454,6 +458,7 @@ struct MaskingView: View {
                 Image(systemName: icon)
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(MagpieTheme.accent)
+                    .environment(\.locale, Locale(identifier: "en_US"))
             }
 
             VStack(alignment: .leading, spacing: 2) {
