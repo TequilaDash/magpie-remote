@@ -45,6 +45,14 @@ struct RoutingStageCard: View {
         accounts.first(where: { $0.fallback != true })?.id ?? accounts.first?.id
     }
 
+    private var chosenAccountIndex: Int? {
+        if let chosenID = chosenAccountID,
+           let idx = accounts.firstIndex(where: { $0.id == chosenID }) {
+            return idx
+        }
+        return accounts.firstIndex(where: { $0.fallback != true }) ?? accounts.indices.first
+    }
+
     private var accent: Color {
         RoutingStagePalette.color(for: stageAgents.first?.id ?? "magpie")
     }
@@ -59,7 +67,12 @@ struct RoutingStageCard: View {
 
     /// 每帧都重新构造飞行路径会拖慢主线程；只在锚点或数据变化时计算一次。
     private var stageFlights: [RoutingFlight] {
-        RoutingStageFliers.makeFlights(anchors: anchors, colors: agentWireColors, accent: accent)
+        RoutingStageFliers.makeFlights(
+            anchors: anchors,
+            colors: agentWireColors,
+            accent: accent,
+            chosenAccountIndex: chosenAccountIndex
+        )
     }
 
     var body: some View {
@@ -194,8 +207,12 @@ struct RoutingStageCard: View {
     }
 
     private var hubNode: some View {
-        RoutingStageHubNode(subtitle: hubSubtitle, chip: strategyShort)
-            .routingStageAnchor("hub")
+        RoutingStageHubNode(
+            subtitle: hubSubtitle,
+            chip: strategyShort,
+            isAnimated: isLive && !reduceMotion
+        )
+        .routingStageAnchor("hub")
     }
 
     private var accountsColumn: some View {
@@ -227,7 +244,7 @@ struct RoutingStageCard: View {
                         agentColumn.frame(maxWidth: .infinity)
                         hubNode.frame(maxWidth: .infinity)
                     }
-                    accountsColumn.padding(.leading, 22)
+                    accountsColumn.padding(.leading, 26)
                 }
                 .padding(.vertical, 16)
             }
@@ -243,6 +260,7 @@ struct RoutingStageCard: View {
                 anchors: anchors,
                 colors: agentWireColors,
                 accent: accent,
+                chosenAccountIndex: chosenAccountIndex,
                 animated: isLive && !reduceMotion
             )
             .allowsHitTesting(false)
@@ -513,10 +531,11 @@ private struct RoutingStageAgentNode: View {
 private struct RoutingStageHubNode: View {
     let subtitle: String
     let chip: String?
+    var isAnimated: Bool = false
 
     var body: some View {
         VStack(spacing: 2) {
-            MagpieLogoView(size: 26, showText: false, isAnimated: false)
+            MagpieLogoView(size: 26, showText: false, isAnimated: isAnimated)
                 .padding(.bottom, 3)
 
             Text("magpie")
@@ -862,12 +881,13 @@ private struct RoutingStageWires: View {
     let anchors: [String: CGRect]
     let colors: [String: Color]
     let accent: Color
+    let chosenAccountIndex: Int?
     let animated: Bool
 
     var body: some View {
         if animated {
-            TimelineView(AnimationTimelineSchedule(minimumInterval: 1.0 / 10.0)) { timeline in
-                canvas(phase: -CGFloat(timeline.date.timeIntervalSinceReferenceDate * 4))
+            TimelineView(AnimationTimelineSchedule(minimumInterval: 1.0 / 30.0)) { timeline in
+                canvas(phase: -CGFloat(timeline.date.timeIntervalSinceReferenceDate * 12))
             }
         } else {
             canvas(phase: 0)
@@ -877,13 +897,16 @@ private struct RoutingStageWires: View {
     private func canvas(phase: CGFloat) -> some View {
         Canvas { context, _ in
             guard !anchors.isEmpty else { return }
-            let style = StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [3, 5], dashPhase: phase)
+            let activeStyle = StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [3, 5], dashPhase: phase)
+            let idleStyle = StrokeStyle(lineWidth: 1, lineCap: .round)
 
             let hub = anchors["hub"]
             let accounts = anchors["accounts"]
             let agentKeys = anchors.keys
                 .filter { $0.hasPrefix("agent-") }
-                .sorted()
+                .sorted {
+                    (Int($0.dropFirst("agent-".count)) ?? 0) < (Int($1.dropFirst("agent-".count)) ?? 0)
+                }
 
             if let hub {
                 for key in agentKeys {
@@ -897,37 +920,60 @@ private struct RoutingStageWires: View {
                         control1: CGPoint(x: start.x + (end.x - start.x) * 0.45, y: start.y),
                         control2: CGPoint(x: start.x + (end.x - start.x) * 0.55, y: end.y)
                     )
-                    context.stroke(path, with: .color(colors[key] ?? accent), style: style)
+                    context.stroke(path, with: .color(colors[key] ?? accent), style: activeStyle)
                 }
             }
 
             guard let hub, let accounts else { return }
             let accountKeys = anchors.keys
                 .filter { $0.hasPrefix("account-") }
-                .sorted()
+                .sorted {
+                    (Int($0.dropFirst("account-".count)) ?? 0) < (Int($1.dropFirst("account-".count)) ?? 0)
+                }
+            let chosenKey = chosenAccountIndex.map { "account-\($0)" } ?? accountKeys.first
 
             if accounts.minX < hub.midX {
-                let laneX = accounts.minX - 10
+                let laneX = accounts.minX - 12
                 let lastY = accountKeys.compactMap { anchors[$0]?.midY }.max() ?? accounts.midY
-                var trunk = Path()
-                trunk.move(to: CGPoint(x: hub.midX, y: hub.maxY))
-                trunk.addCurve(
+                let chosenY = chosenKey.flatMap { anchors[$0]?.midY }
+
+                // 先画主干：未命中部分用静态细实线，命中部分到 chosenY 用动画虚线
+                var baseTrunk = Path()
+                baseTrunk.move(to: CGPoint(x: hub.midX, y: hub.maxY))
+                baseTrunk.addCurve(
                     to: CGPoint(x: laneX, y: hub.maxY + 16),
                     control1: CGPoint(x: hub.midX, y: hub.maxY + 10),
                     control2: CGPoint(x: laneX, y: hub.maxY + 6)
                 )
-                trunk.addLine(to: CGPoint(x: laneX, y: lastY))
-                context.stroke(trunk, with: .color(accent.opacity(0.75)), style: style)
+                baseTrunk.addLine(to: CGPoint(x: laneX, y: lastY))
+                context.stroke(baseTrunk, with: .color(MagpieTheme.border), style: idleStyle)
+
+                if let chosenY {
+                    var activeTrunk = Path()
+                    activeTrunk.move(to: CGPoint(x: hub.midX, y: hub.maxY))
+                    activeTrunk.addCurve(
+                        to: CGPoint(x: laneX, y: hub.maxY + 16),
+                        control1: CGPoint(x: hub.midX, y: hub.maxY + 10),
+                        control2: CGPoint(x: laneX, y: hub.maxY + 6)
+                    )
+                    activeTrunk.addLine(to: CGPoint(x: laneX, y: chosenY))
+                    context.stroke(activeTrunk, with: .color(accent.opacity(0.85)), style: activeStyle)
+                }
 
                 for key in accountKeys {
                     guard let row = anchors[key] else { continue }
                     var stub = Path()
                     stub.move(to: CGPoint(x: laneX, y: row.midY))
                     stub.addLine(to: CGPoint(x: row.minX, y: row.midY))
-                    context.stroke(stub, with: .color(accent.opacity(0.75)), style: style)
+                    if key == chosenKey {
+                        context.stroke(stub, with: .color(accent.opacity(0.85)), style: activeStyle)
+                    } else {
+                        context.stroke(stub, with: .color(MagpieTheme.border), style: idleStyle)
+                    }
                 }
             } else {
-                for key in accountKeys {
+                // 先画未选中的静态灰线，再画选中的彩色虚线，避免遮挡
+                for key in accountKeys where key != chosenKey {
                     guard let row = anchors[key] else { continue }
                     let start = CGPoint(x: hub.maxX, y: hub.midY)
                     let end = CGPoint(x: row.minX, y: row.midY)
@@ -938,7 +984,20 @@ private struct RoutingStageWires: View {
                         control1: CGPoint(x: start.x + 20, y: start.y),
                         control2: CGPoint(x: end.x - 20, y: end.y)
                     )
-                    context.stroke(path, with: .color(accent.opacity(0.75)), style: style)
+                    context.stroke(path, with: .color(MagpieTheme.border), style: idleStyle)
+                }
+
+                if let chosenKey, let row = anchors[chosenKey] {
+                    let start = CGPoint(x: hub.maxX, y: hub.midY)
+                    let end = CGPoint(x: row.minX, y: row.midY)
+                    var path = Path()
+                    path.move(to: start)
+                    path.addCurve(
+                        to: end,
+                        control1: CGPoint(x: start.x + 20, y: start.y),
+                        control2: CGPoint(x: end.x - 20, y: end.y)
+                    )
+                    context.stroke(path, with: .color(accent.opacity(0.85)), style: activeStyle)
                 }
             }
         }
@@ -955,12 +1014,17 @@ private struct RoutingStageFliers: View {
     static func makeFlights(
         anchors: [String: CGRect],
         colors: [String: Color],
-        accent: Color
+        accent: Color,
+        chosenAccountIndex: Int?
     ) -> [RoutingFlight] {
         guard let hub = anchors["hub"] else { return [] }
         var out: [RoutingFlight] = []
 
-        let agentKeys = anchors.keys.filter { $0.hasPrefix("agent-") }.sorted()
+        let agentKeys = anchors.keys
+            .filter { $0.hasPrefix("agent-") }
+            .sorted {
+                (Int($0.dropFirst("agent-".count)) ?? 0) < (Int($1.dropFirst("agent-".count)) ?? 0)
+            }
         for (index, key) in agentKeys.enumerated() {
             guard let agent = anchors[key] else { continue }
             let start = CGPoint(x: agent.maxX, y: agent.midY)
@@ -984,15 +1048,21 @@ private struct RoutingStageFliers: View {
             )
         }
 
-        let accountKeys = anchors.keys.filter { $0.hasPrefix("account-") }.sorted()
-        if let account = accountKeys.first.flatMap({ anchors[$0] }),
+        let accountKeys = anchors.keys
+            .filter { $0.hasPrefix("account-") }
+            .sorted {
+                (Int($0.dropFirst("account-".count)) ?? 0) < (Int($1.dropFirst("account-".count)) ?? 0)
+            }
+        let chosenKey = chosenAccountIndex.map { "account-\($0)" } ?? accountKeys.first
+        if let chosenKey,
+           let account = anchors[chosenKey],
            let accounts = anchors["accounts"] {
-            let start = CGPoint(x: hub.midX, y: hub.maxY)
-            let laneX = accounts.minX - 10
             let rowEnd = CGPoint(x: account.minX, y: account.midY)
             let segments: [RoutingCubic]
 
             if accounts.minX < hub.midX {
+                let start = CGPoint(x: hub.midX, y: hub.maxY)
+                let laneX = accounts.minX - 12
                 let curve = RoutingCubic(
                     p0: start,
                     p1: CGPoint(x: hub.midX, y: hub.maxY + 10),
@@ -1005,10 +1075,11 @@ private struct RoutingStageFliers: View {
                     .line(from: CGPoint(x: laneX, y: account.midY), to: rowEnd)
                 ]
             } else {
+                let start = CGPoint(x: hub.maxX, y: hub.midY)
                 segments = [
                     RoutingCubic(
                         p0: start,
-                        p1: CGPoint(x: start.x, y: start.y + 24),
+                        p1: CGPoint(x: start.x + 20, y: start.y),
                         p2: CGPoint(x: rowEnd.x - 20, y: rowEnd.y),
                         p3: rowEnd
                     )
@@ -1030,7 +1101,7 @@ private struct RoutingStageFliers: View {
                 RoutingFlight(
                     id: "inbound",
                     segments: segments,
-                    color: accent.opacity(0.72),
+                    color: accent,
                     duration: 1.35,
                     delay: 1.95,
                     cycle: 2.9,
@@ -1043,7 +1114,7 @@ private struct RoutingStageFliers: View {
     }
 
     var body: some View {
-        TimelineView(AnimationTimelineSchedule(minimumInterval: 1.0 / 15.0)) { timeline in
+        TimelineView(AnimationTimelineSchedule(minimumInterval: 1.0 / 60.0)) { timeline in
             let now = timeline.date.timeIntervalSinceReferenceDate
             ZStack(alignment: .topLeading) {
                 ForEach(flights) { flight in
@@ -1058,13 +1129,14 @@ private struct RoutingStageFliers: View {
 
     private func flyingBird(flight: RoutingFlight, pose: RoutingFlightPose, now: TimeInterval) -> some View {
         let bob = CGFloat(sin(now * 9 + flight.delay * 5) * 1.4)
-        let bank = max(min(pose.angle * 0.22, CGFloat.pi / 10), -CGFloat.pi / 10)
+        let pitch = atan2(pose.dy, max(abs(pose.dx), 0.001))
+        let bank = max(min(pitch * 0.35, CGFloat.pi / 8), -CGFloat.pi / 8)
         let flapProg = (now + flight.delay).truncatingRemainder(dividingBy: 0.42) / 0.42
+        let facingRight = pose.dx >= 0
 
         return OriginalFlyingMagpie(color: flight.color, progress: flapProg, isReturn: flight.reversed)
-            .scaleEffect(x: pose.dx >= 0 ? 1 : -1, y: 1)
-            .rotationEffect(.radians(bank))
-            .shadow(color: flight.color.opacity(0.38), radius: 3)
+            .scaleEffect(x: facingRight ? 1 : -1, y: 1)
+            .rotationEffect(.radians(facingRight ? bank : -bank))
             .opacity(pose.opacity)
             .position(x: pose.point.x, y: pose.point.y + bob)
     }
@@ -1091,8 +1163,8 @@ private struct RoutingFlight: Identifiable {
         let fade = min(min(CGFloat(local) / 0.08, (1 - CGFloat(local)) / 0.08), 1)
         return RoutingFlightPose(
             point: current,
-            angle: atan2(dy, dx),
             dx: dx,
+            dy: dy,
             opacity: max(fade, 0)
         )
     }
@@ -1109,8 +1181,8 @@ private struct RoutingFlight: Identifiable {
 
 private struct RoutingFlightPose {
     let point: CGPoint
-    let angle: CGFloat
     let dx: CGFloat
+    let dy: CGFloat
     let opacity: CGFloat
 }
 
@@ -1162,6 +1234,7 @@ private struct OriginalFlyingMagpie: View {
             let baseTransform = CGAffineTransform(translationX: -6.5, y: 3.2)
                 .concatenating(CGAffineTransform(scaleX: 1.2, y: 1.2))
                 .concatenating(CGAffineTransform(translationX: center.x, y: center.y))
+            let featherColor = MagpieTheme.textPrimary
 
             // 1. 远侧翅膀 (.wing.far, opacity 0.45)
             let farShoulder = CGPoint(x: -11.5, y: -3.3)
@@ -1172,7 +1245,7 @@ private struct OriginalFlyingMagpie: View {
             farWingPath.addCurve(to: CGPoint(x: -8.6, y: -18.6), control1: CGPoint(x: -16.5, y: -9.5), control2: CGPoint(x: -14.2, y: -15.0))
             farWingPath.addCurve(to: CGPoint(x: -9.2, y: -3.2), control1: CGPoint(x: -9.4, y: -12.6), control2: CGPoint(x: -9.6, y: -7.4))
             farWingPath.closeSubpath()
-            context.fill(farWingPath.applying(farWingTransform), with: .color(color.opacity(0.45)))
+            context.fill(farWingPath.applying(farWingTransform), with: .color(featherColor.opacity(0.45)))
 
             // 2. 尾巴 (.tail)
             var tailPath = Path()
@@ -1181,7 +1254,7 @@ private struct OriginalFlyingMagpie: View {
             tailPath.addLine(to: CGPoint(x: -17.4, y: 1.2))
             tailPath.addLine(to: CGPoint(x: -30.8, y: 4.6))
             tailPath.closeSubpath()
-            context.fill(tailPath.applying(baseTransform), with: .color(color))
+            context.fill(tailPath.applying(baseTransform), with: .color(featherColor))
 
             // 3. 躯干 (.body)
             var bodyPath = Path()
@@ -1191,7 +1264,7 @@ private struct OriginalFlyingMagpie: View {
             bodyPath.addLine(to: CGPoint(x: 1.4, y: -3.3))
             bodyPath.addLine(to: CGPoint(x: -2.3, y: -2.2))
             bodyPath.closeSubpath()
-            context.fill(bodyPath.applying(baseTransform), with: .color(color))
+            context.fill(bodyPath.applying(baseTransform), with: .color(featherColor))
 
             // 4. 白色腹部 (.belly)
             var bellyPath = Path()
@@ -1208,7 +1281,7 @@ private struct OriginalFlyingMagpie: View {
             nearWingPath.addCurve(to: CGPoint(x: -8.4, y: -20.4), control1: CGPoint(x: -17.8, y: -10.2), control2: CGPoint(x: -15.2, y: -16.4))
             nearWingPath.addCurve(to: CGPoint(x: -8.8, y: -2.8), control1: CGPoint(x: -9.3, y: -13.6), control2: CGPoint(x: -9.4, y: -7.8))
             nearWingPath.closeSubpath()
-            context.fill(nearWingPath.applying(nearWingTransform), with: .color(color))
+            context.fill(nearWingPath.applying(nearWingTransform), with: .color(featherColor))
 
             var barPath = Path()
             barPath.move(to: CGPoint(x: -14.6, y: -5.6))
