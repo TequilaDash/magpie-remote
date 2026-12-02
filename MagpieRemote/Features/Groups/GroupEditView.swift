@@ -3,8 +3,9 @@ import SwiftUI
 /// 新建 / 编辑路由组：对齐官方 Routing 页的组编辑面板。
 /// 支持策略、亲和性、成员排序、模型选择与「仅经路由组使用」。
 struct GroupEditView: View {
-    /// nil = 新建；否则编辑该组。
+    /// nil = 新建；否则编辑该组（含自动发现组原地保存）。
     let editing: GroupDTO?
+    var onSaved: ((String) -> Void)? = nil
 
     @Environment(\.dismiss) private var dismiss
     @Environment(AppModel.self) private var app
@@ -18,6 +19,7 @@ struct GroupEditView: View {
     @State private var sinkDraft = false
     @State private var members: [String] = []
     @State private var showingMemberPicker = false
+    @State private var showingMemberReorder = false
     @State private var showingManualMember = false
     @State private var manualMember = ""
     @State private var isSaving = false
@@ -31,15 +33,26 @@ struct GroupEditView: View {
     @State private var rulesError: String?
 
     private var isEditing: Bool { editing != nil }
-    private var fromID: String? {
-        guard let editing, !editing.isAuto else { return nil }
-        return editing.id
-    }
+    private var fromID: String? { editing?.id }
+    private var matchedSet: Set<String> { Set(editing?.matched ?? []) }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 16) {
+                    if editing?.auto == true {
+                        HStack(alignment: .top, spacing: 8) {
+                            Image(systemName: "wand.and.stars")
+                                .foregroundStyle(MagpieTheme.accent)
+                            Text(String(localized: "此组由 magpie 自动发现，保存修改后会保留原标识并转为你的自定义配置。"))
+                                .font(.caption)
+                                .foregroundStyle(MagpieTheme.textSecondary)
+                            Spacer(minLength: 0)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .magpieCard(padding: 12)
+                    }
+
                     if let saveError {
                         HStack(spacing: 8) {
                             Image(systemName: "exclamationmark.triangle.fill")
@@ -81,7 +94,27 @@ struct GroupEditView: View {
                 }
             }
             .sheet(isPresented: $showingMemberPicker) {
-                GroupMemberPicker(models: viewModel.models, selected: $members)
+                GroupMemberPicker(models: viewModel.models, matchedIDs: matchedSet, selected: $members)
+            }
+            .sheet(isPresented: $showingMemberReorder) {
+                let currentInfo = viewModel.group(id: editing?.id ?? "")?.memberInfo ?? editing?.memberInfo ?? []
+                GroupMemberOrderSheet(
+                    groupName: nameDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        ? (editing?.name ?? String(localized: "新建路由组"))
+                        : nameDraft.trimmingCharacters(in: .whitespacesAndNewlines),
+                    initialMembers: members,
+                    memberInfo: currentInfo,
+                    modelCatalog: viewModel.models,
+                    matchedIDs: matchedSet,
+                    offIDs: Set(editing?.off ?? []),
+                    weights: editing?.weights ?? [:],
+                    isAutoOrigin: editing?.auto == true,
+                    mode: .draft { reordered in
+                        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                            members = reordered
+                        }
+                    }
+                )
             }
             .alert(String(localized: "手动添加成员"), isPresented: $showingManualMember) {
                 TextField("provider/model", text: $manualMember)
@@ -127,7 +160,10 @@ struct GroupEditView: View {
                     .padding(10)
                     .background(MagpieTheme.cardSecondary)
                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                Text("group/\(slugifiedID)")
+                let previewRef = (editing != nil && slugifiedID == editing?.id)
+                    ? editing!.ref
+                    : "group/\(slugifiedID)"
+                Text(previewRef)
                     .font(.system(size: 10, design: .monospaced))
                     .foregroundStyle(MagpieTheme.accent)
             }
@@ -265,26 +301,84 @@ struct GroupEditView: View {
                         }
 
                         if !classifierMoreDraft.isEmpty {
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 6) {
-                                    ForEach(classifierMoreDraft, id: \.self) { id in
-                                        HStack(spacing: 4) {
-                                            Text(id)
-                                                .font(.system(size: 10, design: .monospaced))
-                                            Button {
-                                                classifierMoreDraft.removeAll { $0 == id }
-                                            } label: {
-                                                Image(systemName: "xmark.circle.fill")
-                                                    .font(.system(size: 10))
+                            VStack(spacing: 0) {
+                                ForEach(Array(classifierMoreDraft.enumerated()), id: \.element) { index, id in
+                                    HStack(spacing: 8) {
+                                        Text("\(index + 1)")
+                                            .font(.system(size: 10, weight: .bold, design: .rounded))
+                                            .foregroundStyle(MagpieTheme.textMuted)
+                                            .frame(width: 18, height: 18)
+                                            .background(MagpieTheme.pill, in: Circle())
+
+                                        Text(viewModel.deciders.first(where: { $0.id == id })?.displayName ?? id)
+                                            .font(.system(size: 11, weight: .medium, design: .monospaced))
+                                            .foregroundStyle(MagpieTheme.textPrimary)
+                                            .lineLimit(1)
+
+                                        Spacer(minLength: 4)
+
+                                        if classifierMoreDraft.count >= 2 {
+                                            HStack(spacing: 5) {
+                                                Button {
+                                                    moveBackupClassifier(index, by: -1)
+                                                } label: {
+                                                    Image(systemName: "chevron.up")
+                                                        .font(.system(size: 10, weight: .bold))
+                                                        .foregroundStyle(index == 0 ? MagpieTheme.textMuted.opacity(0.35) : MagpieTheme.textPrimary)
+                                                        .frame(width: 26, height: 26)
+                                                        .background(
+                                                            index == 0 ? MagpieTheme.pill.opacity(0.45) : MagpieTheme.pill,
+                                                            in: RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                                        )
+                                                        .contentShape(Rectangle())
+                                                }
+                                                .buttonStyle(.plain)
+                                                .disabled(index == 0)
+                                                .accessibilityLabel(String(localized: "上移"))
+
+                                                Button {
+                                                    moveBackupClassifier(index, by: 1)
+                                                } label: {
+                                                    Image(systemName: "chevron.down")
+                                                        .font(.system(size: 10, weight: .bold))
+                                                        .foregroundStyle(index == classifierMoreDraft.count - 1 ? MagpieTheme.textMuted.opacity(0.35) : MagpieTheme.textPrimary)
+                                                        .frame(width: 26, height: 26)
+                                                        .background(
+                                                            index == classifierMoreDraft.count - 1 ? MagpieTheme.pill.opacity(0.45) : MagpieTheme.pill,
+                                                            in: RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                                        )
+                                                        .contentShape(Rectangle())
+                                                }
+                                                .buttonStyle(.plain)
+                                                .disabled(index == classifierMoreDraft.count - 1)
+                                                .accessibilityLabel(String(localized: "下移"))
                                             }
-                                            .buttonStyle(.plain)
                                         }
-                                        .padding(.horizontal, 8)
-                                        .padding(.vertical, 4)
-                                        .background(MagpieTheme.pill, in: Capsule())
+
+                                        Button {
+                                            withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
+                                                classifierMoreDraft.removeAll { $0 == id }
+                                            }
+                                            MagpieHaptics.light()
+                                        } label: {
+                                            Image(systemName: "xmark.circle.fill")
+                                                .font(.system(size: 14))
+                                                .foregroundStyle(MagpieTheme.textMuted)
+                                                .frame(width: 26, height: 26)
+                                                .contentShape(Rectangle())
+                                        }
+                                        .buttonStyle(.plain)
+                                        .accessibilityLabel(String(localized: "移除"))
+                                    }
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 7)
+
+                                    if index < classifierMoreDraft.count - 1 {
+                                        Divider().background(MagpieTheme.borderSubtle).padding(.leading, 34)
                                     }
                                 }
                             }
+                            .background(MagpieTheme.cardSecondary, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                         }
                     }
                 }
@@ -348,7 +442,7 @@ struct GroupEditView: View {
     // MARK: - 成员
     private var membersCard: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
+            HStack(spacing: 10) {
                 Text(String(localized: "成员（按顺序尝试）"))
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(MagpieTheme.textMuted)
@@ -356,6 +450,20 @@ struct GroupEditView: View {
                     .font(.caption2)
                     .foregroundStyle(MagpieTheme.textMuted)
                 Spacer()
+                if members.count >= 2 {
+                    Button {
+                        showingMemberReorder = true
+                    } label: {
+                        Label(String(localized: "拖动排序"), systemImage: "arrow.up.arrow.down")
+                            .font(.caption.weight(.semibold))
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 4)
+                            .background(MagpieTheme.accentSoft, in: Capsule())
+                            .foregroundStyle(MagpieTheme.accent)
+                    }
+                    .buttonStyle(.plain)
+                }
+
                 Button {
                     showingMemberPicker = true
                 } label: {
@@ -370,9 +478,12 @@ struct GroupEditView: View {
                 } label: {
                     Image(systemName: "keyboard")
                         .font(.caption.weight(.semibold))
+                        .frame(width: 28, height: 28)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(MagpieTheme.textSecondary)
+                .accessibilityLabel(String(localized: "手动添加成员"))
             }
             .padding(.horizontal, 4)
 
@@ -400,16 +511,28 @@ struct GroupEditView: View {
                 }
                 .magpieCard(padding: 0)
 
-                Text(String(localized: "在组内，模型会按此顺序参与故障转移；Smart / Rotate 等策略会在此基础上权衡。"))
-                    .font(.caption2)
-                    .foregroundStyle(MagpieTheme.textMuted)
-                    .padding(.horizontal, 4)
+                Text(
+                    members.count >= 2
+                        ? String(localized: "在组内，模型会按此顺序参与故障转移；可点「拖动排序」直接拖拽，或用行尾箭头微调。")
+                        : String(localized: "在组内，模型会按此顺序参与故障转移；Smart / Rotate 等策略会在此基础上权衡。")
+                )
+                .font(.caption2)
+                .foregroundStyle(MagpieTheme.textMuted)
+                .padding(.horizontal, 4)
             }
         }
     }
 
     private func memberRow(_ member: String, index: Int) -> some View {
-        HStack(spacing: 11) {
+        let providerID = member.split(separator: "/").first.map(String.init) ?? member
+        let info = (viewModel.group(id: editing?.id ?? "")?.memberInfo ?? editing?.memberInfo)?.first { $0.id == member }
+        let catalogRef = viewModel.models.first { $0.id == member }
+        let isMatched = matchedSet.contains(member)
+        let displayName = info?.displayName ?? catalogRef?.displayName ?? member
+        let iconName = info?.icon ?? catalogRef?.icon ?? providerID
+        let iconTitle = info?.name ?? catalogRef?.providerName ?? member
+
+        return HStack(spacing: 10) {
             Text("\(index + 1)")
                 .font(.system(size: 10, weight: .bold, design: .rounded))
                 .foregroundStyle(index == 0 ? MagpieTheme.accent : MagpieTheme.textMuted)
@@ -417,15 +540,18 @@ struct GroupEditView: View {
                 .background(index == 0 ? MagpieTheme.accentSoft : MagpieTheme.pill)
                 .clipShape(Circle())
 
-            let providerID = member.split(separator: "/").first.map(String.init) ?? member
-            let info = viewModel.group(id: editing?.id ?? "")?.memberInfo?.first { $0.id == member }
-            MagpieIconView(icon: info?.icon ?? providerID, name: info?.name ?? member, size: 28, cornerRadius: 6)
+            MagpieIconView(icon: iconName, name: iconTitle, size: 28, cornerRadius: 6)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(info?.displayName ?? member)
-                    .font(.system(size: 12.5, weight: .medium, design: .monospaced))
-                    .foregroundStyle(MagpieTheme.textPrimary)
-                    .lineLimit(1)
+                HStack(spacing: 5) {
+                    Text(displayName)
+                        .font(.system(size: 12.5, weight: .medium, design: .monospaced))
+                        .foregroundStyle(MagpieTheme.textPrimary)
+                        .lineLimit(1)
+                    if isMatched {
+                        MagpieStatusChip(text: String(localized: "规则匹配"), color: MagpieTheme.purple)
+                    }
+                }
                 HStack(spacing: 6) {
                     Text(member)
                         .font(.system(size: 9.5, design: .monospaced))
@@ -439,34 +565,60 @@ struct GroupEditView: View {
 
             Spacer(minLength: 4)
 
-            Button {
-                moveMember(index, by: -1)
-            } label: {
-                Image(systemName: "chevron.up")
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(index == 0 ? MagpieTheme.textMuted.opacity(0.3) : MagpieTheme.textSecondary)
-            }
-            .buttonStyle(.plain)
-            .disabled(index == 0)
+            if members.count >= 2 {
+                HStack(spacing: 6) {
+                    Button {
+                        moveMember(index, by: -1)
+                    } label: {
+                        Image(systemName: "chevron.up")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(index == 0 ? MagpieTheme.textMuted.opacity(0.35) : MagpieTheme.textPrimary)
+                            .frame(width: 30, height: 30)
+                            .background(
+                                index == 0 ? MagpieTheme.pill.opacity(0.45) : MagpieTheme.pill,
+                                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            )
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(index == 0)
+                    .accessibilityLabel(String(localized: "上移"))
 
-            Button {
-                moveMember(index, by: 1)
-            } label: {
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(index == members.count - 1 ? MagpieTheme.textMuted.opacity(0.3) : MagpieTheme.textSecondary)
+                    Button {
+                        moveMember(index, by: 1)
+                    } label: {
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(index == members.count - 1 ? MagpieTheme.textMuted.opacity(0.35) : MagpieTheme.textPrimary)
+                            .frame(width: 30, height: 30)
+                            .background(
+                                index == members.count - 1 ? MagpieTheme.pill.opacity(0.45) : MagpieTheme.pill,
+                                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            )
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(index == members.count - 1)
+                    .accessibilityLabel(String(localized: "下移"))
+                }
             }
-            .buttonStyle(.plain)
-            .disabled(index == members.count - 1)
 
-            Button {
-                members.remove(at: index)
-            } label: {
-                Image(systemName: "minus.circle.fill")
-                    .font(.system(size: 15))
-                    .foregroundStyle(MagpieTheme.red.opacity(0.85))
+            if !isMatched {
+                Button {
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                        members.remove(at: index)
+                    }
+                    MagpieHaptics.light()
+                } label: {
+                    Image(systemName: "minus.circle.fill")
+                        .font(.system(size: 16))
+                        .foregroundStyle(MagpieTheme.red.opacity(0.85))
+                        .frame(width: 30, height: 30)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(String(localized: "移除"))
             }
-            .buttonStyle(.plain)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
@@ -494,6 +646,15 @@ struct GroupEditView: View {
         MagpieHaptics.light()
     }
 
+    private func moveBackupClassifier(_ index: Int, by offset: Int) {
+        let target = index + offset
+        guard classifierMoreDraft.indices.contains(index), classifierMoreDraft.indices.contains(target) else { return }
+        withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+            classifierMoreDraft.swapAt(index, target)
+        }
+        MagpieHaptics.light()
+    }
+
     private func primeIfNeeded() {
         guard !primed else { return }
         primed = true
@@ -503,29 +664,17 @@ struct GroupEditView: View {
             routingDraft = "smart"
             return
         }
-        nameDraft = editing.isAuto ? "\(editing.name)" : editing.name
-        idDraft = editing.isAuto ? slugifiedCopyID(editing) : editing.id
-        routingDraft = editing.routing ?? "smart"
+        nameDraft = editing.name
+        idDraft = editing.id
+        routingDraft = (editing.routing?.isEmpty == false) ? editing.routing! : "smart"
         affinityDraft = editing.affinity ?? ""
         unlistedDraft = editing.unlists ?? false
         sinkDraft = editing.sink ?? false
-        members = editing.members ?? []
+        members = editing.orderedMembers
         classifierDraft = editing.classifier ?? ""
         classifierMoreDraft = editing.classifierMore ?? []
         classifyPromptDraft = editing.classifyPrompt ?? ""
         rulesDraft = editing.rules?.prettyText ?? ""
-    }
-
-    private func slugifiedCopyID(_ group: GroupDTO) -> String {
-        let base = group.id + "-copy"
-        var candidate = base
-        var index = 2
-        let existing = Set(viewModel.groups.map(\.id))
-        while existing.contains(candidate) {
-            candidate = "\(base)-\(index)"
-            index += 1
-        }
-        return candidate
     }
 
     private func save() {
@@ -571,9 +720,14 @@ struct GroupEditView: View {
             rules: rulesValue
         )
         Task {
-            let ok = await viewModel.save(client: client, draft: draft, from: fromID)
+            let ok = await viewModel.save(client: client, draft: draft, editing: editing, from: fromID)
             isSaving = false
-            if ok { dismiss() } else { saveError = viewModel.errorMessage ?? String(localized: "保存失败") }
+            if ok {
+                onSaved?(draft.id)
+                dismiss()
+            } else {
+                saveError = viewModel.errorMessage ?? String(localized: "保存失败")
+            }
         }
     }
 }
@@ -581,6 +735,7 @@ struct GroupEditView: View {
 // MARK: - 成员选择器
 private struct GroupMemberPicker: View {
     let models: [GroupModelRefDTO]
+    let matchedIDs: Set<String>
     @Binding var selected: [String]
     @Environment(\.dismiss) private var dismiss
     @State private var searchText = ""
@@ -621,8 +776,10 @@ private struct GroupMemberPicker: View {
                             .font(.caption)
                             .foregroundStyle(MagpieTheme.textSecondary)
                         Spacer()
-                        Button(String(localized: "清空")) { selected.removeAll() }
-                            .font(.caption.weight(.semibold))
+                        Button(String(localized: "清空")) {
+                            selected.removeAll { !matchedIDs.contains($0) }
+                        }
+                        .font(.caption.weight(.semibold))
                     }
                 }
 
@@ -630,15 +787,23 @@ private struct GroupMemberPicker: View {
                     let group = grouped[groupIndex]
                     Section {
                         ForEach(group.items) { model in
+                            let isMatched = matchedIDs.contains(model.id)
                             Button {
-                                toggle(model.id)
+                                if !isMatched {
+                                    toggle(model.id)
+                                }
                             } label: {
                                 HStack(spacing: 10) {
                                     MagpieIconView(icon: model.icon ?? model.provider, name: model.providerName ?? model.provider ?? "model", size: 22, cornerRadius: 5)
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(model.displayName)
-                                            .font(.system(size: 13, weight: .medium))
-                                            .foregroundStyle(MagpieTheme.textPrimary)
+                                        HStack(spacing: 5) {
+                                            Text(model.displayName)
+                                                .font(.system(size: 13, weight: .medium))
+                                                .foregroundStyle(MagpieTheme.textPrimary)
+                                            if isMatched {
+                                                MagpieStatusChip(text: String(localized: "规则匹配"), color: MagpieTheme.purple)
+                                            }
+                                        }
                                         Text(model.id)
                                             .font(.system(size: 10, design: .monospaced))
                                             .foregroundStyle(MagpieTheme.textMuted)
@@ -646,7 +811,7 @@ private struct GroupMemberPicker: View {
                                     Spacer()
                                     if selected.contains(model.id) {
                                         Image(systemName: "checkmark.circle.fill")
-                                            .foregroundStyle(MagpieTheme.accent)
+                                            .foregroundStyle(isMatched ? MagpieTheme.purple : MagpieTheme.accent)
                                     } else {
                                         Image(systemName: "circle")
                                             .foregroundStyle(MagpieTheme.textMuted.opacity(0.5))

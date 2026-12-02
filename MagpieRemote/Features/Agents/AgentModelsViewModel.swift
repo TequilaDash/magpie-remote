@@ -81,16 +81,34 @@ final class AgentModelsViewModel {
         await post(client: client, agentID: agentID, body: ["widen": ids])
     }
 
-    /// 顺序视图中拖动后的本地更新。
+    /// 顺序视图中拖动后的本地更新：支持在搜索过滤子集上拖动时仅重排可见槽位，保持其余隐藏条目位置不变。
     func moveOrder(from source: IndexSet, to destination: Int, visibleIDs: [String]) {
-        var ids = orderedList(visibleIDs: visibleIDs)
+        var full = orderedList(visibleIDs: [])
+        if !visibleIDs.isEmpty && visibleIDs.count < full.count {
+            let reorderedSubset = Self.reordered(visibleIDs, from: source, to: destination)
+            let visibleSet = Set(visibleIDs)
+            var subsetIndex = 0
+            for idx in full.indices where visibleSet.contains(full[idx]) {
+                if subsetIndex < reorderedSubset.count {
+                    full[idx] = reorderedSubset[subsetIndex]
+                    subsetIndex += 1
+                }
+            }
+            ordered = full
+        } else {
+            ordered = Self.reordered(full, from: source, to: destination)
+        }
+    }
+
+    private static func reordered(_ list: [String], from source: IndexSet, to destination: Int) -> [String] {
+        var ids = list
         let moving = source.compactMap { ids.indices.contains($0) ? ids[$0] : nil }
         for index in source.sorted(by: >) where ids.indices.contains(index) {
             ids.remove(at: index)
         }
         let insertAt = destination - source.filter { $0 < destination }.count
         ids.insert(contentsOf: moving, at: min(max(insertAt, 0), ids.count))
-        ordered = ids
+        return ids
     }
 
     /// 依 `ordered` 排序后的模型列表；未列出的按原顺序追加。

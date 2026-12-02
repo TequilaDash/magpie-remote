@@ -271,10 +271,42 @@ struct ProviderDTO: Codable, Sendable, Identifiable, Hashable {
         account?.string("agyUnread")
     }
 
+    /// 记住的订阅或插件账号条目（官方 `account.logins`）。
+    struct AccountLoginItem: Identifiable, Hashable, Sendable {
+        var user: String
+        var plan: String?
+        var active: Bool
+        var on: Bool
+
+        var id: String { user }
+        /// 上游 `POST /api/provider/arrange` 要求首位账号必须已启用或当前活跃。
+        var canBeFirst: Bool { active || on }
+    }
+
     /// 该订阅记住的其它登录账号（官方 account.logins）。
     var accountLogins: [String] {
+        accountLoginItems.map(\.user)
+    }
+
+    /// 该订阅记住的登录账号完整状态列表（保留服务端返回的先后顺序）。
+    var accountLoginItems: [AccountLoginItem] {
         guard let items = account?.objectValue?["logins"]?.arrayValue else { return [] }
-        return items.compactMap { $0.string("user") ?? $0.string("name") }
+        var seen = Set<String>()
+        var out: [AccountLoginItem] = []
+        for item in items {
+            guard let user = item.string("user") ?? item.string("name"),
+                  !user.isEmpty,
+                  seen.insert(user).inserted else { continue }
+            let active = item.bool("active") ?? (user == accountUser)
+            let on = item.bool("on") ?? active
+            out.append(AccountLoginItem(
+                user: user,
+                plan: item.string("plan"),
+                active: active,
+                on: on
+            ))
+        }
+        return out
     }
 
     /// 官方编辑器里可选的认证头：""（两者都发）、x-api-key、bearer。

@@ -11,7 +11,7 @@ struct AgentModelsView: View {
     @State private var mode: Mode = .all
     @State private var groupByMaker = false
     @State private var searchText = ""
-    @State private var editMode: EditMode = .active
+    @State private var editMode: EditMode = .inactive
 
     enum Mode: String, CaseIterable, Identifiable {
         case all
@@ -222,12 +222,13 @@ struct AgentModelsView: View {
                 Section {
                     ForEach(orderedModels) { model in
                         row(model)
+                            .deleteDisabled(true)
                     }
                     .onMove { source, destination in
                         viewModel.moveOrder(
                             from: source,
                             to: destination,
-                            visibleIDs: []
+                            visibleIDs: orderedModels.map(\.id)
                         )
                         saveOrder()
                     }

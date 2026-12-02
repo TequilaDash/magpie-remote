@@ -128,6 +128,14 @@ struct ProviderDetailView: View {
     @State private var showingAgentAccounts = false
     @State private var showingClaudeScreens = false
     @State private var balanceAuthTarget: ProviderDTO.KeyItemDTO?
+    @State private var orderingAccountMode: AccountOrderMode?
+
+    private enum AccountOrderMode: String, Identifiable {
+        case keys
+        case logins
+
+        var id: String { rawValue }
+    }
 
     private var provider: ProviderDTO? {
         activeVM.providers.first { $0.id == providerID }
@@ -331,6 +339,11 @@ struct ProviderDetailView: View {
         }
         .sheet(isPresented: $showingClaudeScreens) {
             ClaudeScreensSheet(viewModel: activeVM)
+        }
+        .sheet(item: $orderingAccountMode) { mode in
+            if let provider {
+                accountOrderSheet(for: provider, mode: mode)
+            }
         }
         .sheet(item: $balanceAuthTarget) { keyItem in
             if let provider {
@@ -789,17 +802,33 @@ struct ProviderDetailView: View {
 
                 Divider().background(MagpieTheme.borderSubtle)
 
-                HStack(spacing: 10) {
-                    Button {
-                        showingAddKey = true
-                    } label: {
-                        Label(String(localized: "添加密钥"), systemImage: "plus.circle.fill")
-                            .font(.caption.weight(.semibold))
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(MagpieTheme.accent)
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 10) {
+                        Button {
+                            showingAddKey = true
+                        } label: {
+                            Label(String(localized: "添加密钥"), systemImage: "plus.circle.fill")
+                                .font(.caption.weight(.semibold))
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(MagpieTheme.accent)
 
-                    Spacer()
+                        Spacer()
+
+                        if (provider.keyList?.count ?? 0) >= 2 {
+                            Button {
+                                orderingAccountMode = .keys
+                            } label: {
+                                Label(String(localized: "调整顺序"), systemImage: "arrow.up.arrow.down")
+                                    .font(.caption.weight(.semibold))
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 5)
+                                    .background(MagpieTheme.accentSoft, in: Capsule())
+                                    .foregroundStyle(MagpieTheme.accent)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
 
                     Text(String(localized: "请求会按顺序尝试已启用的密钥"))
                         .font(.caption2)
@@ -1376,6 +1405,20 @@ struct ProviderDetailView: View {
                         }
                     }
                     Spacer()
+
+                    if provider.accountLoginItems.count >= 2 {
+                        Button {
+                            orderingAccountMode = .logins
+                        } label: {
+                            Label(String(localized: "调整顺序"), systemImage: "arrow.up.arrow.down")
+                                .font(.caption.weight(.semibold))
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(MagpieTheme.accentSoft, in: Capsule())
+                                .foregroundStyle(MagpieTheme.accent)
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 11)
@@ -2654,6 +2697,75 @@ struct ProviderDetailView: View {
         }
         if relayCheckModel.isEmpty || !all.contains(relayCheckModel) {
             relayCheckModel = all.first ?? ""
+        }
+    }
+
+    private func accountOrderSheet(for provider: ProviderDTO, mode: AccountOrderMode) -> some View {
+        let items: [MagpieOrderItem]
+        let title: String
+        let footer: String
+        switch mode {
+        case .keys:
+            title = String(localized: "调整密钥顺序")
+            footer = String(localized: "按住右侧手柄拖动即可调整密钥尝试顺序。按序策略与故障转移会从第一位开始依次尝试，首位密钥必须处于启用状态。")
+            items = (provider.keyList ?? []).map { key in
+                var badges: [MagpieOrderItem.Badge] = []
+                if key.active == true {
+                    badges.append(.init(text: String(localized: "当前"), tone: .green))
+                }
+                if key.on == false {
+                    badges.append(.init(text: String(localized: "已停用"), tone: .amber))
+                }
+                if let proto = key.protocolLabel {
+                    badges.append(.init(text: proto, tone: .cyan))
+                }
+                return MagpieOrderItem(
+                    id: key.id,
+                    title: key.displayName,
+                    subtitle: (key.masked != nil && key.masked != key.displayName) ? key.masked : nil,
+                    systemIcon: "key.fill",
+                    systemIconTone: key.on == false ? .muted : .amber,
+                    badges: badges,
+                    isDimmed: key.on == false,
+                    canBeFirst: key.on ?? true
+                )
+            }
+        case .logins:
+            title = String(localized: "调整账号顺序")
+            footer = String(localized: "按住右侧手柄拖动即可调整多账号的优先与故障转移顺序。首位账号必须处于启用状态。")
+            items = provider.accountLoginItems.map { login in
+                var badges: [MagpieOrderItem.Badge] = []
+                if login.active {
+                    badges.append(.init(text: String(localized: "当前"), tone: .green))
+                }
+                if let plan = login.plan, !plan.isEmpty {
+                    badges.append(.init(text: plan, tone: .cyan))
+                }
+                if !login.canBeFirst {
+                    badges.append(.init(text: String(localized: "已停用"), tone: .amber))
+                }
+                return MagpieOrderItem(
+                    id: login.user,
+                    title: MagpiePrivacyMask.maskAccount(login.user, isMasked: maskAccounts),
+                    subtitle: nil,
+                    icon: provider.icon ?? provider.id,
+                    iconName: provider.name,
+                    badges: badges,
+                    isDimmed: !login.canBeFirst,
+                    canBeFirst: login.canBeFirst
+                )
+            }
+        }
+        return MagpieOrderSheet(
+            title: title,
+            sectionHeader: provider.name,
+            footerText: footer,
+            firstItemInvalidMessage: String(localized: "排在第一位的密钥或账号必须处于启用状态。"),
+            items: items
+        ) { order in
+            guard let client = app.client else { return String(localized: "未连接到服务器") }
+            let ok = await activeVM.arrangeAccounts(client: client, id: provider.id, accountOrder: order)
+            return ok ? nil : (activeVM.errorMessage ?? String(localized: "保存顺序失败"))
         }
     }
 

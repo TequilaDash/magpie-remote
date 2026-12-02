@@ -8,13 +8,38 @@ struct GroupsView: View {
     @State private var viewModel = GroupsViewModel()
     @State private var searchText = ""
     @State private var filterTab = FilterTab.all
-    @State private var showingCreate = false
-    @State private var editingGroup: GroupDTO?
-    @State private var deletingGroup: GroupDTO?
-    @State private var sharingGroup: GroupDTO?
+    @State private var activeSheet: ActiveSheet?
+    @State private var deletingGroupID: String?
     @State private var showingSkipSheet = false
-    @State private var showingImportSheet = false
     @Namespace private var zoomNamespace
+
+    private enum ActiveSheet: Identifiable {
+        case create
+        case importGroup
+        case arrange
+        case edit(String)
+        case reorder(String)
+        case share(String)
+
+        var id: String {
+            switch self {
+            case .create: return "create"
+            case .importGroup: return "import"
+            case .arrange: return "arrange"
+            case .edit(let id): return "edit:\(id)"
+            case .reorder(let id): return "reorder:\(id)"
+            case .share(let id): return "share:\(id)"
+            }
+        }
+    }
+
+    private var visibleGroupsForArrange: [GroupDTO] {
+        viewModel.groups.filter { $0.hidden != true }
+    }
+
+    private var deletingGroup: GroupDTO? {
+        deletingGroupID.flatMap { viewModel.group(id: $0) }
+    }
 
     enum FilterTab: String, CaseIterable, Identifiable {
         case all
@@ -93,12 +118,16 @@ struct GroupsView: View {
                                     .matchedTransitionSource(id: group.ref, in: zoomNamespace)
                                     .contextMenu {
                                         Button {
-                                            editingGroup = group
+                                            activeSheet = .edit(group.id)
                                         } label: {
-                                            Label(
-                                                group.isAuto ? String(localized: "复制为自定义组…") : String(localized: "编辑…"),
-                                                systemImage: "pencil"
-                                            )
+                                            Label(String(localized: "编辑…"), systemImage: "pencil")
+                                        }
+                                        if group.memberCount >= 2 {
+                                            Button {
+                                                activeSheet = .reorder(group.id)
+                                            } label: {
+                                                Label(String(localized: "调整模型来源顺序…"), systemImage: "arrow.up.arrow.down")
+                                            }
                                         }
                                         Button {
                                             share(group)
@@ -106,7 +135,7 @@ struct GroupsView: View {
                                             Label(String(localized: "复制分享文本"), systemImage: "square.and.arrow.up")
                                         }
                                         Button(role: .destructive) {
-                                            deletingGroup = group
+                                            deletingGroupID = group.id
                                         } label: {
                                             Label(String(localized: "删除组"), systemImage: "trash")
                                         }
@@ -150,8 +179,15 @@ struct GroupsView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Menu {
+                        if visibleGroupsForArrange.count >= 2 {
+                            Button {
+                                activeSheet = .arrange
+                            } label: {
+                                Label(String(localized: "调整路由组顺序…"), systemImage: "arrow.up.arrow.down")
+                            }
+                        }
                         Button {
-                            showingImportSheet = true
+                            activeSheet = .importGroup
                         } label: {
                             Label(String(localized: "导入路由组…"), systemImage: "square.and.arrow.down")
                         }
@@ -161,7 +197,7 @@ struct GroupsView: View {
                 }
                 ToolbarItem(placement: .primaryAction) {
                     Button {
-                        showingCreate = true
+                        activeSheet = .create
                     } label: {
                         Image(systemName: "plus")
                             .font(.body.weight(.semibold))
@@ -169,38 +205,25 @@ struct GroupsView: View {
                     .accessibilityLabel(String(localized: "新建路由组"))
                 }
             }
-            .sheet(isPresented: $showingCreate) {
-                GroupEditView(editing: nil)
-                    .environment(viewModel)
-            }
-            .sheet(isPresented: $showingImportSheet) {
-                GroupImportSheet()
-                    .environment(viewModel)
-            }
-            .sheet(item: $editingGroup) { group in
-                GroupEditView(editing: group)
-                    .environment(viewModel)
-            }
-            .sheet(item: $sharingGroup) { group in
-                GroupShareSheet(group: group)
-                    .environment(viewModel)
+            .sheet(item: $activeSheet) { sheet in
+                activeSheetContent(sheet)
             }
             .alert(
                 String(localized: "删除路由组「\(deletingGroup?.name ?? "")」？"),
                 isPresented: Binding(
-                    get: { deletingGroup != nil },
-                    set: { if !$0 { deletingGroup = nil } }
+                    get: { deletingGroupID != nil },
+                    set: { if !$0 { deletingGroupID = nil } }
                 )
             ) {
                 Button(String(localized: "删除"), role: .destructive) {
-                    if let group = deletingGroup, let client = app.client {
-                        Task { _ = await viewModel.delete(client: client, id: group.id) }
+                    if let groupID = deletingGroupID, let client = app.client {
+                        Task { _ = await viewModel.delete(client: client, id: groupID) }
                     }
-                    deletingGroup = nil
+                    deletingGroupID = nil
                 }
-                Button(String(localized: "取消"), role: .cancel) { deletingGroup = nil }
+                Button(String(localized: "取消"), role: .cancel) { deletingGroupID = nil }
             } message: {
-                Text(String(localized: "删除后，使用 group/\(deletingGroup?.id ?? "") 的 Agent 需要改选其它模型。"))
+                Text(String(localized: "删除后，使用 group/\(deletingGroupID ?? "") 的 Agent 需要改选其它模型。"))
             }
         }
         .environment(viewModel)
@@ -260,7 +283,76 @@ struct GroupsView: View {
     }
 
     private func share(_ group: GroupDTO) {
-        sharingGroup = group
+        activeSheet = .share(group.id)
+    }
+
+    @ViewBuilder
+    private func activeSheetContent(_ sheet: ActiveSheet) -> some View {
+        switch sheet {
+        case .create:
+            GroupEditView(editing: nil)
+                .environment(viewModel)
+        case .importGroup:
+            GroupImportSheet()
+                .environment(viewModel)
+        case .arrange:
+            MagpieOrderSheet(
+                title: String(localized: "路由组顺序"),
+                footerText: String(localized: "按住右侧手柄拖动调整路由组顺序，Agent 模型列表与网关目录会按此顺序展示。"),
+                items: visibleGroupsForArrange.map { group in
+                    var badges: [MagpieOrderItem.Badge] = []
+                    if group.isAuto {
+                        badges.append(.init(text: "AUTO", tone: .accent))
+                    }
+                    if group.disabled == true {
+                        badges.append(.init(text: String(localized: "已停用"), tone: .amber))
+                    }
+                    return MagpieOrderItem(
+                        id: group.id,
+                        title: group.name,
+                        subtitle: group.ref,
+                        systemIcon: group.isAuto ? "wand.and.stars" : "square.stack.3d.up",
+                        systemIconTone: group.isAuto ? .accent : .muted,
+                        badges: badges,
+                        isDimmed: group.disabled == true
+                    )
+                }
+            ) { order in
+                guard let client = app.client else { return String(localized: "未连接到服务器") }
+                let ok = await viewModel.arrange(client: client, order: order)
+                return ok ? nil : (viewModel.errorMessage ?? String(localized: "保存顺序失败"))
+            }
+        case .edit(let id):
+            if let group = viewModel.group(id: id) {
+                GroupEditView(editing: group)
+                    .environment(viewModel)
+            }
+        case .reorder(let id):
+            if let group = viewModel.group(id: id) {
+                GroupMemberOrderSheet(
+                    groupName: group.name,
+                    initialMembers: group.orderedMembers,
+                    memberInfo: group.memberInfo ?? [],
+                    modelCatalog: viewModel.models,
+                    matchedIDs: Set(group.matched ?? []),
+                    offIDs: Set(group.off ?? []),
+                    weights: group.weights ?? [:],
+                    isAutoOrigin: group.auto == true,
+                    mode: .persist { newOrder in
+                        guard let client = app.client else {
+                            return String(localized: "未连接到服务器")
+                        }
+                        let ok = await viewModel.reorderMembers(client: client, group: group, members: newOrder)
+                        return ok ? nil : (viewModel.errorMessage ?? String(localized: "保存顺序失败"))
+                    }
+                )
+            }
+        case .share(let id):
+            if let group = viewModel.group(id: id) {
+                GroupShareSheet(group: group)
+                    .environment(viewModel)
+            }
+        }
     }
 
     // MARK: - 多 Key / 多账号池
@@ -431,7 +523,7 @@ struct GroupsView: View {
                 .multilineTextAlignment(.center)
 
             Button {
-                showingCreate = true
+                activeSheet = .create
             } label: {
                 Label(String(localized: "新建路由组"), systemImage: "plus")
                     .font(.subheadline.weight(.semibold))

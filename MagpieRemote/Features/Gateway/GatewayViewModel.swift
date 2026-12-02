@@ -428,4 +428,54 @@ final class GatewayViewModel {
             return false
         }
     }
+
+    /// 按目标顺序通过官方 `POST /api/caller-keys/move-key` 持久化网关密钥列表排序。
+    func reorderKeys(client: MagpieAPIClient, orderedIDs: [String]) async -> Bool {
+        let plan = GatewayKeyOrderPlanner.moves(from: keys.map(\.id), to: orderedIDs)
+        guard !plan.isEmpty else { return true }
+        isOperating = true
+        errorMessage = nil
+        defer { isOperating = false }
+        do {
+            struct MoveBody: Encodable {
+                let key: String
+                let index: Int
+            }
+            for step in plan {
+                let res: GatewayKeysResponseDTO = try await client.send(
+                    .post("/api/caller-keys/move-key", body: MoveBody(key: step.key, index: step.index)),
+                    as: GatewayKeysResponseDTO.self
+                )
+                self.keys = res.keys
+            }
+            MagpieHaptics.success()
+            return true
+        } catch {
+            errorMessage = (error as? APIError)?.errorDescription ?? error.localizedDescription
+            await load(client: client)
+            return false
+        }
+    }
+}
+
+/// 将目标顺序编译为最少步数的 `move-key` 操作序列（单条拖动仅 1 次请求）。
+enum GatewayKeyOrderPlanner {
+    struct Move: Equatable, Sendable {
+        let key: String
+        let index: Int
+    }
+
+    static func moves(from current: [String], to desired: [String]) -> [Move] {
+        var working = current
+        var plan: [Move] = []
+        for (targetIndex, id) in desired.enumerated() {
+            guard targetIndex < working.count else { break }
+            if working[targetIndex] == id { continue }
+            guard let currentIndex = working.firstIndex(of: id) else { continue }
+            working.remove(at: currentIndex)
+            working.insert(id, at: targetIndex)
+            plan.append(Move(key: id, index: targetIndex))
+        }
+        return plan
+    }
 }

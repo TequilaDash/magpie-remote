@@ -22,15 +22,19 @@ final class ProvidersViewModel {
         errorMessage = nil
         do {
             let res = try await client.send(.get("/api/providers"), as: ProvidersResponseDTO.self)
-            self.providers = res.providers
-            self.presets = res.presets ?? []
-            self.plugins = res.plugins ?? []
-            self.withdrawn = res.withdrawn ?? []
-            self.noNew = res.noNew ?? []
+            apply(res)
         } catch {
             errorMessage = (error as? APIError)?.errorDescription ?? error.localizedDescription
         }
         isLoading = false
+    }
+
+    private func apply(_ res: ProvidersResponseDTO) {
+        self.providers = res.providers
+        self.presets = res.presets ?? []
+        self.plugins = res.plugins ?? []
+        self.withdrawn = res.withdrawn ?? []
+        self.noNew = res.noNew ?? []
     }
 
     func toggle(client: MagpieAPIClient, id: String, turnOn: Bool) async {
@@ -329,6 +333,33 @@ final class ProvidersViewModel {
             struct Body: Encodable { let order: [String] }
             _ = try await client.sendData(try Endpoint.post("/api/providers/arrange", body: Body(order: order)))
             await load(client: client)
+            MagpieHaptics.success()
+            return true
+        } catch {
+            errorMessage = (error as? APIError)?.errorDescription ?? error.localizedDescription
+            return false
+        }
+    }
+
+    /// 保存单个 Provider 内部多密钥或多订阅账号的故障转移顺序（官方 `POST /api/provider/arrange`）。
+    func arrangeAccounts(client: MagpieAPIClient, id: String, accountOrder: [String]) async -> Bool {
+        isOperating = true
+        errorMessage = nil
+        defer { isOperating = false }
+        do {
+            struct Body: Encodable {
+                let id: String
+                let accountOrder: [String]
+            }
+            let data = try await client.sendData(
+                try Endpoint.post("/api/provider/arrange", body: Body(id: id, accountOrder: accountOrder)),
+                timeout: 30
+            )
+            if let res = try? JSONDecoder().decode(ProvidersResponseDTO.self, from: data) {
+                apply(res)
+            } else {
+                await load(client: client)
+            }
             MagpieHaptics.success()
             return true
         } catch {

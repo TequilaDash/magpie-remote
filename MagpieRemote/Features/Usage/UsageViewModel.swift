@@ -596,6 +596,69 @@ final class UsageViewModel {
         sessions.reduce(0) { $0 + $1.effectiveCost }
     }
 
+    /// 保存订阅额度卡片的展示顺序（官方 `POST /api/usage/arrange`，按 `provider` 标识排序）。
+    func arrangeQuotas(client: MagpieAPIClient, order: [String]) async -> SettingsDTO? {
+        isOperating = true
+        errorMessage = nil
+        defer { isOperating = false }
+        do {
+            struct Body: Encodable { let order: [String] }
+            let data = try await client.sendData(
+                try Endpoint.post("/api/usage/arrange", body: Body(order: order))
+            )
+            let updated = try JSONDecoder().decode(SettingsDTO.self, from: data)
+            MagpieHaptics.success()
+            return updated
+        } catch {
+            errorMessage = (error as? APIError)?.errorDescription ?? error.localizedDescription
+            return nil
+        }
+    }
+
+    /// 按服务端 `usageOrder`（以 `provider` 为键）重排配额卡片，同提供方多账号保持相对顺序，未列出的追加在末尾。
+    nonisolated static func orderedQuotas(_ quotas: [QuotaItemDTO], by usageOrder: [String]?) -> [QuotaItemDTO] {
+        guard let usageOrder, !usageOrder.isEmpty, quotas.count > 1 else { return quotas }
+        var buckets: [String: [QuotaItemDTO]] = [:]
+        var originalProviders: [String] = []
+        for item in quotas {
+            if buckets[item.provider] == nil {
+                originalProviders.append(item.provider)
+            }
+            buckets[item.provider, default: []].append(item)
+        }
+        var seen = Set<String>()
+        var out: [QuotaItemDTO] = []
+        for provider in usageOrder where seen.insert(provider).inserted {
+            if let list = buckets[provider] {
+                out.append(contentsOf: list)
+            }
+        }
+        for provider in originalProviders where seen.insert(provider).inserted {
+            if let list = buckets[provider] {
+                out.append(contentsOf: list)
+            }
+        }
+        return out
+    }
+
+    /// 汇总去重后的提供方条目（保持当前展示顺序），供额度卡片排序面板使用。
+    nonisolated static func uniqueQuotaProviders(_ quotas: [QuotaItemDTO]) -> [(provider: String, sample: QuotaItemDTO, count: Int)] {
+        var counts: [String: Int] = [:]
+        var samples: [String: QuotaItemDTO] = [:]
+        var order: [String] = []
+        for item in quotas {
+            if samples[item.provider] == nil {
+                samples[item.provider] = item
+                order.append(item.provider)
+            }
+            counts[item.provider, default: 0] += 1
+        }
+        return order.compactMap { provider in
+            guard let sample = samples[provider] else { return nil }
+            return (provider: provider, sample: sample, count: counts[provider] ?? 1)
+        }
+    }
+
     var periodTitle: String {
         switch period {
         case "today": return String(localized: "今天")

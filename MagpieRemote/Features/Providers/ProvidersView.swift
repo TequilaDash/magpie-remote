@@ -230,9 +230,28 @@ struct ProvidersView: View {
                     .environment(viewModel)
             }
             .sheet(isPresented: $showingOrderSheet) {
-                ProviderOrderSheet(providers: viewModel.providers) { order in
-                    guard let client = app.client else { return false }
-                    return await viewModel.arrange(client: client, order: order)
+                MagpieOrderSheet(
+                    title: String(localized: "Provider 顺序"),
+                    footerText: String(localized: "按住右侧手柄拖动调整顺序，决定 Provider 列表的展示与同族模型的优先次序。"),
+                    items: viewModel.providers.map { provider in
+                        var badges: [MagpieOrderItem.Badge] = []
+                        if provider.isOff {
+                            badges.append(.init(text: String(localized: "已停用"), tone: .amber))
+                        }
+                        return MagpieOrderItem(
+                            id: provider.id,
+                            title: provider.name,
+                            subtitle: provider.id,
+                            icon: provider.icon ?? provider.id,
+                            iconName: provider.name,
+                            badges: badges,
+                            isDimmed: provider.isOff
+                        )
+                    }
+                ) { order in
+                    guard let client = app.client else { return String(localized: "未连接到服务器") }
+                    let ok = await viewModel.arrange(client: client, order: order)
+                    return ok ? nil : (viewModel.errorMessage ?? String(localized: "保存顺序失败"))
                 }
             }
             .alert(
@@ -334,110 +353,6 @@ struct ProvidersView: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .magpieCard(padding: 0, cornerRadius: 14)
-    }
-}
-
-// MARK: - Provider 排序
-private struct ProviderOrderSheet: View {
-    let providers: [ProviderDTO]
-    let onSave: ([String]) async -> Bool
-
-    @Environment(\.dismiss) private var dismiss
-    @State private var items: [ProviderDTO] = []
-    @State private var working = false
-    @State private var errorMessage: String?
-    @State private var primed = false
-
-    var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    ForEach(Array(items.enumerated()), id: \.element.id) { index, provider in
-                        HStack(spacing: 10) {
-                            MagpieIconView(icon: provider.icon ?? provider.id, name: provider.name, size: 26, cornerRadius: 6)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(provider.name)
-                                    .font(.subheadline.weight(.medium))
-                                    .foregroundStyle(MagpieTheme.textPrimary)
-                                Text(provider.id)
-                                    .font(.system(size: 10, design: .monospaced))
-                                    .foregroundStyle(MagpieTheme.textMuted)
-                            }
-                            Spacer()
-                            Button {
-                                move(index, by: -1)
-                            } label: {
-                                Image(systemName: "chevron.up")
-                                    .foregroundStyle(index == 0 ? MagpieTheme.textMuted.opacity(0.3) : MagpieTheme.textSecondary)
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(index == 0)
-                            Button {
-                                move(index, by: 1)
-                            } label: {
-                                Image(systemName: "chevron.down")
-                                    .foregroundStyle(index == items.count - 1 ? MagpieTheme.textMuted.opacity(0.3) : MagpieTheme.textSecondary)
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(index == items.count - 1)
-                        }
-                    }
-                } footer: {
-                    Text(String(localized: "顺序决定 Provider 列表的展示与同族模型的优先次序。"))
-                }
-
-                if let errorMessage {
-                    Section {
-                        Text(errorMessage)
-                            .font(.caption)
-                            .foregroundStyle(MagpieTheme.red)
-                    }
-                }
-            }
-            .navigationTitle(String(localized: "Provider 顺序"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(String(localized: "取消")) { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button {
-                        save()
-                    } label: {
-                        if working {
-                            ProgressView().controlSize(.small)
-                        } else {
-                            Text(String(localized: "保存")).fontWeight(.semibold)
-                        }
-                    }
-                    .disabled(working)
-                }
-            }
-            .onAppear {
-                guard !primed else { return }
-                primed = true
-                items = providers
-            }
-        }
-    }
-
-    private func move(_ index: Int, by offset: Int) {
-        let target = index + offset
-        guard items.indices.contains(index), items.indices.contains(target) else { return }
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
-            items.swapAt(index, target)
-        }
-        MagpieHaptics.light()
-    }
-
-    private func save() {
-        working = true
-        errorMessage = nil
-        Task {
-            let ok = await onSave(items.map(\.id))
-            working = false
-            if ok { dismiss() } else { errorMessage = String(localized: "保存失败，请稍后再试。") }
-        }
     }
 }
 

@@ -38,22 +38,43 @@ struct GroupDTO: Codable, Sendable, Identifiable, Hashable {
     var id: String
     var ref: String
     var name: String
+    var note: String?
     var members: [String]?
+    var former: [String]?
+    var match: [String]?
+    var matched: [String]?
+    var placed: [String]?
     var routing: String?
     var affinity: String?
     var classifier: String?
     var classifierMore: [String]?
+    var intentSure: Double?
     var classifyPrompt: String?
+    var effort: String?
     var template: String?
     var rules: JSONValue?
     var pick: String?
+    var review: String?
     var unlists: Bool?
     var sink: Bool?
+    var noSink: Bool?
+    var firstToken: Int?
+    var patience: Int?
     var off: [String]?
     var disabled: Bool?
     var keys: [String]?
     var accounts: [String]?
+    var compact: Int?
+    var levels: [String]?
+    var fast: [String]?
+    var ultra: [String]?
+    var weights: [String: Int]?
+    var effortMaps: [String: [String: String]]?
+    var family: String?
+    var redact: String?
+    var seen: [String]?
     var auto: Bool?
+    var hidden: Bool?
     var ready: Bool?
     var holds: [String]?
     var offers: [String]?
@@ -72,8 +93,16 @@ struct GroupDTO: Codable, Sendable, Identifiable, Hashable {
         auto == true || ref.hasPrefix("auto/")
     }
 
+    /// 按当前展示顺序返回所有成员 ID（优先 `members`，缺省时回退 `memberInfo`）。
+    var orderedMembers: [String] {
+        if let members, !members.isEmpty {
+            return members
+        }
+        return memberInfo?.map(\.id) ?? members ?? []
+    }
+
     var memberCount: Int {
-        members?.count ?? 0
+        orderedMembers.count
     }
 
     var routingDisplayName: String {
@@ -85,8 +114,8 @@ struct GroupDTO: Codable, Sendable, Identifiable, Hashable {
         GroupDraft(
             id: id,
             name: name,
-            members: members ?? [],
-            routing: routing ?? "smart",
+            members: orderedMembers,
+            routing: (routing?.isEmpty == false) ? routing! : "smart",
             affinity: affinity ?? "",
             unlists: unlists ?? false,
             sink: sink ?? false,
@@ -399,13 +428,132 @@ struct GroupSaveRequest: Encodable, Sendable {
     var affinity: String
     var unlists: Bool
     var sink: Bool
-    var keys: [String]?
-    var accounts: [String]?
-    var classifier: String?
+    var keys: [String]? = nil
+    var accounts: [String]? = nil
+    var classifier: String? = nil
     var classifierMore: [String]? = nil
     var classifyPrompt: String? = nil
-    var rules: JSONValue?
-    var from: String?
+    var rules: JSONValue? = nil
+    var from: String? = nil
+    var note: String? = nil
+    var match: [String]? = nil
+    var placed: [String]? = nil
+    var noSink: Bool? = nil
+    var firstToken: Int? = nil
+    var patience: Int? = nil
+    var off: [String]? = nil
+    var pick: String? = nil
+    var review: String? = nil
+    var intentSure: Double? = nil
+    var effort: String? = nil
+    var context: Int? = nil
+    var compact: Int? = nil
+    var levels: [String]? = nil
+    var fast: [String]? = nil
+    var ultra: [String]? = nil
+    var weights: [String: Int]? = nil
+    var effortMaps: [String: [String: String]]? = nil
+    var family: String? = nil
+    var redact: String? = nil
+    var former: [String]? = nil
+    var template: String? = nil
+
+    /// 仅调整路由组成员（模型来源）顺序，完整保留原路由组的全部上游配置。
+    static func reordering(group: GroupDTO, members orderedMembers: [String]) -> GroupSaveRequest {
+        let matchedSet = Set(group.matched ?? [])
+        let namedMembers = orderedMembers.filter { !matchedSet.contains($0) }
+        let memberSet = Set(orderedMembers)
+        let keptFast = group.fast?.filter { memberSet.contains($0) }
+        let fastSet = Set(keptFast ?? [])
+
+        return GroupSaveRequest(
+            id: group.id,
+            name: group.name,
+            members: namedMembers,
+            routing: group.routing ?? "",
+            affinity: group.affinity ?? "",
+            unlists: group.unlists ?? false,
+            sink: group.sink ?? false,
+            keys: group.keys,
+            accounts: group.accounts,
+            classifier: group.classifier,
+            classifierMore: group.classifierMore,
+            classifyPrompt: group.classifyPrompt,
+            rules: group.rules,
+            from: group.id,
+            note: group.note,
+            match: group.match,
+            placed: orderedMembers,
+            noSink: (group.sink ?? false) ? nil : group.noSink,
+            firstToken: group.firstToken,
+            patience: group.patience,
+            off: group.off?.filter { memberSet.contains($0) },
+            pick: group.pick.flatMap { memberSet.contains($0) ? $0 : nil },
+            review: group.review.flatMap { orderedMembers.count > 1 && memberSet.contains($0) ? $0 : nil },
+            intentSure: group.intentSure,
+            effort: group.effort,
+            context: group.context,
+            compact: group.compact,
+            levels: group.levels,
+            fast: keptFast,
+            ultra: group.ultra?.filter { fastSet.contains($0) && memberSet.contains($0) },
+            weights: group.weights?.filter { memberSet.contains($0.key) && $0.value > 1 },
+            effortMaps: group.effortMaps?.filter { memberSet.contains($0.key) && !$0.value.isEmpty },
+            family: group.family,
+            redact: group.redact,
+            former: group.former,
+            template: group.template
+        )
+    }
+
+    /// 由编辑草稿与原始路由组组装保存请求：拆分显式成员与 `placed` 顺序，并无损保留未编辑的上游字段。
+    static func saving(draft: GroupDraft, editing: GroupDTO?, from: String?) -> GroupSaveRequest {
+        let matchedSet = Set(editing?.matched ?? [])
+        let namedMembers = draft.members.filter { !matchedSet.contains($0) }
+        let memberSet = Set(draft.members)
+        let keptFast = editing?.fast?.filter { memberSet.contains($0) }
+        let fastSet = Set(keptFast ?? [])
+        let normalizedRouting = draft.routing == "smart" ? "" : draft.routing
+
+        return GroupSaveRequest(
+            id: draft.id,
+            name: draft.name,
+            members: namedMembers,
+            routing: normalizedRouting,
+            affinity: draft.affinity,
+            unlists: draft.unlists,
+            sink: draft.sink,
+            keys: draft.keys,
+            accounts: draft.accounts,
+            classifier: draft.classifier,
+            classifierMore: draft.classifierMore,
+            classifyPrompt: draft.classifyPrompt,
+            rules: draft.rules,
+            from: from,
+            note: editing?.note,
+            match: editing?.match,
+            placed: draft.members,
+            noSink: draft.sink ? nil : editing?.noSink,
+            firstToken: editing?.firstToken,
+            patience: editing?.patience,
+            off: editing?.off?.filter { memberSet.contains($0) },
+            pick: editing?.pick.flatMap { memberSet.contains($0) ? $0 : nil },
+            review: editing?.review.flatMap { draft.members.count > 1 && memberSet.contains($0) ? $0 : nil },
+            intentSure: editing?.intentSure,
+            effort: editing?.effort,
+            context: editing?.context,
+            compact: editing?.compact,
+            levels: editing?.levels,
+            fast: keptFast,
+            ultra: editing?.ultra?.filter { fastSet.contains($0) && memberSet.contains($0) },
+            weights: editing?.weights?.filter { memberSet.contains($0.key) && $0.value > 1 },
+            effortMaps: editing?.effortMaps?.filter { memberSet.contains($0.key) && !$0.value.isEmpty },
+            family: editing?.family,
+            redact: editing?.redact,
+            former: editing?.former,
+            template: editing?.template
+        )
+    }
 
     func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
@@ -423,11 +571,36 @@ struct GroupSaveRequest: Encodable, Sendable {
         try c.encodeIfPresent(classifyPrompt, forKey: .classifyPrompt)
         try c.encodeIfPresent(rules, forKey: .rules)
         try c.encodeIfPresent(from, forKey: .from)
+        try c.encodeIfPresent(note, forKey: .note)
+        try c.encodeIfPresent(match, forKey: .match)
+        try c.encodeIfPresent(placed, forKey: .placed)
+        try c.encodeIfPresent(noSink, forKey: .noSink)
+        try c.encodeIfPresent(firstToken, forKey: .firstToken)
+        try c.encodeIfPresent(patience, forKey: .patience)
+        try c.encodeIfPresent(off, forKey: .off)
+        try c.encodeIfPresent(pick, forKey: .pick)
+        try c.encodeIfPresent(review, forKey: .review)
+        try c.encodeIfPresent(intentSure, forKey: .intentSure)
+        try c.encodeIfPresent(effort, forKey: .effort)
+        try c.encodeIfPresent(context, forKey: .context)
+        try c.encodeIfPresent(compact, forKey: .compact)
+        try c.encodeIfPresent(levels, forKey: .levels)
+        try c.encodeIfPresent(fast, forKey: .fast)
+        try c.encodeIfPresent(ultra, forKey: .ultra)
+        try c.encodeIfPresent(weights, forKey: .weights)
+        try c.encodeIfPresent(effortMaps, forKey: .effortMaps)
+        try c.encodeIfPresent(family, forKey: .family)
+        try c.encodeIfPresent(redact, forKey: .redact)
+        try c.encodeIfPresent(former, forKey: .former)
+        try c.encodeIfPresent(template, forKey: .template)
     }
 
     enum CodingKeys: String, CodingKey {
         case id, name, members, routing, affinity, unlists, sink, keys, accounts
         case classifier, classifierMore, classifyPrompt, rules, from
+        case note, match, placed, noSink, firstToken, patience, off, pick, review
+        case intentSure, effort, context, compact, levels, fast, ultra
+        case weights, effortMaps, family, redact, former, template
     }
 }
 

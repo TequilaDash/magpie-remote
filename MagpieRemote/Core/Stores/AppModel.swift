@@ -152,6 +152,24 @@ final class AppModel {
         }
     }
 
+    /// 本地按新顺序重排当前 `state.agents`，与 `/api/agents/arrange` 响应即时保持一致。
+    func applyAgentOrder(_ order: [String]) {
+        guard var current = state?.agents, !current.isEmpty else { return }
+        let byID = Dictionary(uniqueKeysWithValues: current.map { ($0.id, $0) })
+        var seen = Set<String>()
+        var sorted: [AgentDTO] = []
+        for id in order where seen.insert(id).inserted {
+            if let agent = byID[id] {
+                sorted.append(agent)
+            }
+        }
+        for agent in current where seen.insert(agent.id).inserted {
+            sorted.append(agent)
+        }
+        current = sorted
+        state?.agents = current
+    }
+
     /// 当计价货币为 `cny` 但 `/api/state` 暂未携带有效 `fx.rate` 时，主动从 `/api/settings` 补齐汇率。
     private func hydrateFXFromSettingsIfNeeded(client: MagpieAPIClient) async {
         let code = state?.settings?.currency?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()

@@ -89,6 +89,12 @@ struct SettingsDTO: Codable, Sendable, Hashable {
     var gpuRendering: Bool?
     var inContainer: Bool?
 
+    // 列表排序与折叠偏好（由 `/api/agents/arrange` 与 `/api/usage/arrange` 维护）
+    var agentOrder: [String]?
+    var agentsHidden: [String]?
+    var agentsShown: [String]?
+    var usageOrder: [String]?
+
     // 可观测性（OTLP 导出，官方 otel 插件）
     var otel: OtelSettingsDTO?
     /// `/api/settings` 附带的美元→人民币汇率快照。
@@ -246,6 +252,10 @@ struct SettingsDTO: Codable, Sendable, Hashable {
         self.trayUsageEvery = try? container.decodeIfPresent(Int.self, forKey: .trayUsageEvery)
         self.quotaReads = try? container.decodeIfPresent(String.self, forKey: .quotaReads)
         self.plainNames = try? container.decodeIfPresent(Bool.self, forKey: .plainNames)
+        self.agentOrder = try? container.decodeIfPresent([String].self, forKey: .agentOrder)
+        self.agentsHidden = try? container.decodeIfPresent([String].self, forKey: .agentsHidden)
+        self.agentsShown = try? container.decodeIfPresent([String].self, forKey: .agentsShown)
+        self.usageOrder = try? container.decodeIfPresent([String].self, forKey: .usageOrder)
         self.otel = try? container.decodeIfPresent(OtelSettingsDTO.self, forKey: .otel)
         self.fx = try? container.decodeIfPresent(FXDTO.self, forKey: .fx)
     }
@@ -268,7 +278,21 @@ struct SettingsDTO: Codable, Sendable, Hashable {
         case barkKeySet, barkServer, barkDaily, telegramChat, telegramSet, telegramAPI, discordSet, pushoverSet
         case awake = "keepAwake"
         case fullContext, codexAgentsV1, trayUsageEvery, quotaReads, plainNames, gpuRendering, inContainer
+        case agentOrder, agentsHidden, agentsShown, usageOrder
         case otel, fx
+    }
+}
+
+/// `POST /api/agents/arrange` 请求体：必须同时回传 `hidden` 与 `shown`，避免清空桌面端已折叠/隐藏的 Agent 设置。
+struct AgentArrangeRequest: Encodable, Sendable, Equatable {
+    var order: [String]
+    var hidden: [String]
+    var shown: [String]
+
+    init(order: [String], preserving settings: SettingsDTO?) {
+        self.order = order
+        self.hidden = settings?.agentsHidden ?? []
+        self.shown = settings?.agentsShown ?? []
     }
 }
 
